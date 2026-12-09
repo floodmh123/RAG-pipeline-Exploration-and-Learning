@@ -11,6 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).parent.parent / "generation"))
+sys.path.insert(0, str(Path(__file__).parent.parent.parent / "phase 1" / "eval"))
 
 from golden_set import GOLDEN_SET
 from generate import generate_answer

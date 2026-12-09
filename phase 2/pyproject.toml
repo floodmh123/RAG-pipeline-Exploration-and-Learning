@@ -1,0 +1,22 @@
+[project]
+name = "phase-2"
+version = "0.1.0"
+description = "Add your description here"
+authors = [
+    { name = "Zijin Chen", email = "zijin.chen@hotmail.com" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "numpy>=2.5.5",
+    "openai>=3.66.0",
+    "pypdf>=7.3.1",
+    "python-dotenv>=1.2.4",
+    "rank-bm25>=0.2.2",
+]
+
+[project.scripts]
+phase-2 = "phase_2:main"
+
+[build-system]
+requires = ["uv_build>=0.13.4,<0.14.0"]
+build-backend = "uv_build"
