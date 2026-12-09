@@ -43,8 +43,7 @@ The 3 misses are not random — they share a specific, structural cause:
   they expect to divest them) — similarly, the precise answer-bearing clause didn't
   make the top-5, even though broadly related chunks did.
 
-**Why this happens:** My guess is an embedding model doesn't encode "does this chunk answer the
-question" — it encodes what general topic, register, and content a chunk is *about*,
+**Why this happens:** My guess is an embedding model doesn't encode "does this chunk answer the question". it encodes what general topic, register, and content a chunk is *about*,
 compressed into one fixed-length vector. A question like "who is the CEO" and a chunk
 that's generically about "the company's investor contact information" can land in the
 same semantic neighborhood, because both are topically about *Ensign, as a company* —
@@ -52,6 +51,42 @@ even though one contains the actual answer and the other doesn't. Embedding sear
 good at **topic matching**, not **fact matching**. It reliably finds "things in the
 right neighborhood," but has no mechanism to specifically prefer "the one sentence that
 actually answers this."
+
+## Candidate directions for Phase 2
+
+Three retrieval techniques were discussed as possible fixes for the gap above, each
+with a real, non-obvious failure mode of its own — not adopted yet, written down so the
+tradeoffs aren't re-litigated from scratch next time:
+
+- **BM25 / hybrid (sparse + dense) search.** Fixes exact-term misses cheaply (e.g. the
+  CEO-name case — "Chief Executive Officer" is a literal, high-value term overlap BM25
+  would catch). Risk: can also *break* currently-correct answers, since financial/legal
+  boilerplate repeats semi-common defined terms ("Facility", "Closing") across many
+  unrelated chunks, inflating irrelevant matches. Partially self-limiting (BM25's IDF
+  term already down-weights ubiquitous words), further limited by rank-based fusion
+  (e.g. RRF) rather than raw score combination — but whether it nets positive or
+  negative on *this* corpus is an empirical question, not a given.
+- **HyDE (Hypothetical Document Embeddings).** Embeds an LLM-generated hypothetical
+  answer instead of the bare question, aiming to close the question/answer
+  style mismatch. Risk: the hypothetical answer reflects the LLM's zero-shot *prior*
+  about what this kind of answer usually looks like — for trap questions specifically
+  (where the real answer contradicts the common pattern, e.g. "hasn't closed yet"), the
+  hypothetical answer is likely to reproduce the *wrong*, more-common narrative and
+  anchor retrieval to it, making exactly the hardest questions in this golden set worse,
+  not better.
+- **Cross-encoder reranking.** Unlike the bi-encoder used in this phase (query and
+  chunk embedded independently, compared only by vector angle — which is why it learns
+  "topic match" rather than "answer match"), a cross-encoder scores query and chunk
+  *jointly* in one forward pass, letting it directly judge "does this chunk answer this
+  question." Used as a second stage over a wider first-pass candidate pool (since it's
+  too expensive to run against every chunk for every query). Hard limit: it can only
+  re-rank candidates already in that pool — it can't recover a fact the first-pass
+  retrieval (BM25/embedding) never surfaced at all.
+
+The open question going into Phase 2: for each of this phase's 3 missed questions, is
+the correct chunk present-but-low-ranked in the candidate pool (rerank could fix it), or
+absent from the pool entirely (only a different first-pass retrieval method could)? That
+distinguishes which of the above is actually worth building first.
 
 ## Other things learned building this phase
 
