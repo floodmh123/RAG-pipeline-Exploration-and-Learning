@@ -25,6 +25,14 @@ A minimal end-to-end pipeline, built against a real SEC 8-K filing (The Ensign G
    quote from the source document (not a chunk ID or section label — chunking is
    non-deterministic between runs, so quote-based ground truth is the only thing that
    stays valid regardless of how the document happens to get chunked).
+5. **Generation** (`generation/generate.py`) — given a question and the chunks
+   retrieval returned, produces a final answer using *only* that context, citing which
+   excerpt(s) it drew from, and explicitly declining ("the provided excerpts do not
+   contain this information") rather than guessing when the context is insufficient.
+6. **LLM-as-Judge** (`eval/judge.py`, `eval/full_report.py`) — three independent judges
+   implementing the "RAG Triad" (Context Relevance, Groundedness, Answer Relevance),
+   so a retrieval failure and a generation failure can be told apart instead of both
+   just looking like "the system got it wrong." See the dedicated section below.
 
 ## Findings: where embedding-only search succeeds, and where it breaks
 
@@ -51,6 +59,80 @@ even though one contains the actual answer and the other doesn't. Embedding sear
 good at **topic matching**, not **fact matching**. It reliably finds "things in the
 right neighborhood," but has no mechanism to specifically prefer "the one sentence that
 actually answers this."
+
+## LLM-as-Judge: the RAG Triad
+
+The golden-set check above (`quote in chunk["text"]`) only measures retrieval, and only
+as a binary "was the literal evidence present somewhere in the top-k." Once a real
+generation step exists (`generate.py`), that check can no longer tell you *why* a final
+answer is wrong — a bad answer could mean retrieval never found the right chunk, or it
+could mean generation had the right chunk and still got it wrong (hallucinated, went
+off-topic, or discarded a partial answer). Researched how practitioners address this
+([Snowflake's RAG Triad writeup](https://www.snowflake.com/en/blog/engineering/eval-guided-optimization-llm-judges-rag-triad/),
+a KG-RAG evaluation paper, and the broader LLM-as-judge literature) before building
+`judge.py`, rather than inventing a scoring scheme from scratch.
+
+The standard answer is three **separate** judgments, each deliberately blind to one
+input the others can see, so a strong result on one dimension can't leak into another:
+
+- **Context Relevance** (question + retrieved chunks, no answer) — are the chunks
+  relevant to the question? Judges retrieval alone.
+- **Groundedness** (answer + chunks, no question) — is every claim in the answer
+  actually supported by the chunks, or did it add something not present in them?
+  Judges generation's *honesty*. An honest "I don't know" should score maximally here —
+  it makes no unsupported claims — even though it answers nothing.
+- **Answer Relevance** (question + answer, no chunks) — does the answer address what
+  was actually asked? Judges whether generation stayed on-topic, independent of
+  correctness or grounding. An honest "the excerpts don't contain this" is itself a
+  directly relevant response to the question, not an off-topic non-answer.
+
+Two design choices came directly from the research rather than guesswork: each judge
+is asked for a JSON `{"reasoning": ..., "score": 0-3}` with **reasoning requested before
+the score** (one cited study found this ordering raised agreement with human ratings to
+85% — writing the justification out first makes a careless verdict harder to produce),
+and `response_format={"type": "json_object"}` constrains the output to valid JSON
+directly, rather than the `` ```json `` fence-stripping hack `chunking.py` needed earlier
+in this phase.
+
+**A live demonstration of why "the judge's own output needs validation, not blind
+trust"** (also a repeated point in the research): re-running the same question through
+`judge_groundedness` on different occasions produced different scores for the same
+input (1/3 in one manual check, 0/3 in the full run below) — LLM judges are themselves
+non-deterministic, not a ground-truth oracle.
+
+## Full-pipeline experiment results
+
+Running all 10 golden-set questions through retrieval → generation → all three judges
+(`eval/full_pipeline_results.md` has the complete report — every chunk's full text,
+the generated answer with citations, and all three judges' scores and reasoning):
+
+| Metric | Average |
+|---|---|
+| Context Relevance | 2.10 / 3 |
+| Groundedness | **3.00 / 3** |
+| Answer Relevance | **3.00 / 3** |
+
+**Generation never hallucinated or went off-topic on a single question in this set.**
+Every shortfall traces back to retrieval (Context Relevance), not generation — a much
+more specific diagnosis than the embedding-only Findings section above could give on
+its own.
+
+Per-question Context Relevance: questions [1][2][3][5][6][7] all scored 3/3 (full marks).
+[4] ("has it closed?") scored 1/3, [9] ("retain ownership?") scored 0/3, and [10]
+("who is the CEO?") scored 0/3 — consistent with the three known misses above.
+
+**One new failure mode this methodology caught that the substring check completely
+missed:** question [8] (the synthesis question, "how many properties now vs. after
+closing?") scored Context Relevance **2/3** — retrieval *did* find one of the two needed
+facts (the post-closing "227 properties" figure) — yet generation still answered "the
+provided excerpts do not contain this information," entirely discarding the one correct
+fact it actually had, because the prompt's "answer fully or say you don't know" framing
+gave it no way to express a partial answer. The substring check had marked this question
+a "hit" (one of its two source quotes was present in the top-5), which looks like a
+pass — but the full pipeline reveals the user would still have gotten no answer at all.
+This is a concrete example of why retrieval success and end-to-end success are not the
+same thing, and why a binary hit/miss check, however well-grounded in verbatim quotes,
+can't substitute for actually running generation and judging the result.
 
 ## Candidate directions for Phase 2
 
@@ -131,5 +213,8 @@ for r in index.search('How much is the Bridge Facility from Truist Bank?', k=3):
 "
 ```
 
-See `eval/embedding_search_results.md` for the full set of retrieval results against
-every golden-set question.
+See `eval/embedding_search_results.md` for retrieval-only results against every
+golden-set question (`uv run python eval/run_embedding_eval.py` to regenerate), or
+`eval/full_pipeline_results.md` for the complete retrieval + generation + RAG-Triad
+judging report (`uv run python eval/run_full_eval.py` to regenerate — costs 4 LLM calls
+per question: 1 generation + 3 judges).
