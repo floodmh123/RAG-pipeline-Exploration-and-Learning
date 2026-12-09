@@ -43,7 +43,7 @@ The 3 misses are not random — they share a specific, structural cause:
   they expect to divest them) — similarly, the precise answer-bearing clause didn't
   make the top-5, even though broadly related chunks did.
 
-**Why this happens:** an embedding model doesn't encode "does this chunk answer the
+**Why this happens:** My guess is an embedding model doesn't encode "does this chunk answer the
 question" — it encodes what general topic, register, and content a chunk is *about*,
 compressed into one fixed-length vector. A question like "who is the CEO" and a chunk
 that's generically about "the company's investor contact information" can land in the
@@ -52,12 +52,6 @@ even though one contains the actual answer and the other doesn't. Embedding sear
 good at **topic matching**, not **fact matching**. It reliably finds "things in the
 right neighborhood," but has no mechanism to specifically prefer "the one sentence that
 actually answers this."
-
-This is the concrete, measured motivation for Phase 2: adding **keyword-based (sparse)
-retrieval** such as BM25 to complement embeddings. Sparse retrieval is comparatively
-strong on exact terms, proper nouns, and specific phrasing — the exact failure pattern
-seen here — because it matches on literal token overlap rather than topical similarity.
-Hybrid retrieval (combining both signals) is the planned next step.
 
 ## Other things learned building this phase
 
