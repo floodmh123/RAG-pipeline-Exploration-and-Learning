@@ -7,10 +7,11 @@ fusion of embedding/BM25/HyDE/BM25-HyDE that reached **54/57 at k=20 — exactly
 the theoretical embedding+BM25 ceiling**, and a separate pairing — RRF(Embedding,
 BM25-HyDE) — that reached **48/57 at k=5, the current best at that k**). Full-pipeline
 (generation + judging) results are in for embedding, BM25, reranked-RRF, and meta-RRF.
-Remaining: a deeper trace of the new best k=5 pairing, and a final cross-technique
-write-up. See [`docs/`](docs/) for the detailed
-findings (one file per experiment) — this README covers structure, shared mechanics, and
-how to run things.
+**Start with [`docs/10_conclusion.md`](docs/10_conclusion.md)** for the full
+cross-technique summary and the lessons that generalize beyond this specific document;
+see [`docs/`](docs/) for every individual experiment's full detail. Remaining: a deeper
+trace of the new best k=5 pairing, and properly accounting for HyDE's non-determinism
+across multiple runs rather than single point estimates.
 
 ## Structure: what's shared from Phase 1, what's new here
 
@@ -108,6 +109,7 @@ a worked example.
 | 7 | [`docs/07_composition_order.md`](docs/07_composition_order.md) | Rerank-then-fuse vs. fuse-then-rerank: order matters, especially at k=5 (44 vs 46-47). |
 | 8 | [`docs/08_hyde_fusion.md`](docs/08_hyde_fusion.md) | Does max disagreement help fusion? Not automatically. A 4-way fusion saturates the structural ceiling exactly (54/57 at k=20); a different pairing (Embedding + BM25-HyDE) reaches 48/57 at k=5, the current best. |
 | 9 | [`docs/09_full_pipeline_reranking_meta.md`](docs/09_full_pipeline_reranking_meta.md) | Full-pipeline results for Reranked-RRF and Meta-RRF. Reranked-RRF has the best Context Relevance + perfect Groundedness of any method. Meta-RRF's retrieval is nearly as good but Groundedness drops — refines an earlier Phase 1 claim: an "I don't know" is only grounded when the excerpts genuinely lack the info. |
+| 10 | [`docs/10_conclusion.md`](docs/10_conclusion.md) | **Start here.** The full ranked results table and 5 lessons that generalize beyond this specific document, pulled together across all 9 experiments above. |
 
 ## Still to come
 
@@ -115,8 +117,8 @@ a worked example.
   pairing (48/57 at k=5) — found late, not yet investigated as deeply as the others.
 - Accounting properly for HyDE's non-determinism: every HyDE-involving number in
   [`docs/`](docs/) is one draw from a distribution, not a verified-stable result;
-  multiple runs per configuration would give a real range instead of a point estimate.
-- A final cross-technique write-up once the above are in.
+  multiple runs per configuration would give a real range instead of a point estimate
+  (in progress — see [`docs/06_hyde.md`](docs/06_hyde.md) for results as they come in).
 
 ## Running it
 
