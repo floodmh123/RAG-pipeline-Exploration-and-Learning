@@ -12,6 +12,23 @@ Usage:
     uv run python main.py --meta [--k N]
     uv run python main.py --hyde [--k N]
     uv run python main.py --rrf-rerank [--k N]
+    uv run python main.py --rrf-hyde [--k N]
+    uv run python main.py --rrf-all-four [--k N]
+
+--rrf-hyde fuses HydeIndex with BM25Index via RRF - HyDE and BM25 are the
+most-disagreeing pair measured in this project (36.8% pairwise unoverlap
+at k=5, vs. 28.1% for plain Embedding-vs-BM25), so this tests whether
+that high disagreement translates into a bigger RRF gain. NOTE: HyDE is
+non-deterministic, so this configuration's result will vary between runs
+too - see the HyDE section below.
+
+--rrf-all-four fuses FOUR lists via RRF: plain EmbeddingIndex, plain
+BM25Index, HydeIndex (hypothetical answer embedded, searched densely),
+and BM25HydeIndex (a SEPARATELY generated hypothetical answer, searched
+via BM25 instead of embedding). Each HyDE-based list generates its own
+independent hypothetical answer (two separate LLM calls, two different
+fabricated passages for the same question) rather than sharing one - also
+non-deterministic for the same reason plain HyDE is.
 
 --meta fuses (via a second RRF pass) the plain RRF ranking with the
 reranked-RRF ranking - i.e. RRF([RRFIndex(...), RerankedIndex(RRFIndex(...))]) -
@@ -51,7 +68,7 @@ from embedding_search import EmbeddingIndex
 from bm25_search import BM25Index
 from rrf import RRFIndex
 from rerank import RerankedIndex
-from hyde import HydeIndex
+from hyde import HydeIndex, BM25HydeIndex
 from report import generate_report
 
 
@@ -73,6 +90,8 @@ def main() -> None:
     group.add_argument("--meta", action="store_true", help="RRF-fuse the plain RRF ranking with the reranked-RRF ranking")
     group.add_argument("--hyde", action="store_true", help="HyDE: embed an LLM-generated hypothetical answer instead of the question")
     group.add_argument("--rrf-rerank", action="store_true", help="RRF-fuse Reranked-Embedding and Reranked-BM25 (rerank each first, then fuse)")
+    group.add_argument("--rrf-hyde", action="store_true", help="RRF-fuse HyDE and BM25 (the most-disagreeing pair measured)")
+    group.add_argument("--rrf-all-four", action="store_true", help="RRF-fuse Embedding, BM25, HyDE, and BM25-HyDE all at once")
     parser.add_argument("--base", choices=["embedding", "bm25", "rrf"], default="rrf", help="First-pass retriever for --rerank (default rrf)")
     parser.add_argument("--k", type=int, default=5, help="Chunks returned per question (default 5)")
     args = parser.parse_args()
@@ -111,12 +130,27 @@ def main() -> None:
         index = HydeIndex(EmbeddingIndex(chunks))
         name = "HyDE"
         output_path = PHASE2 / "eval" / f"hyde_results{suffix}.md"
-    else:
+    elif args.rrf_rerank:
         reranked_emb = RerankedIndex(EmbeddingIndex(chunks))
         reranked_bm25 = RerankedIndex(BM25Index(chunks))
         index = RRFIndex([reranked_emb, reranked_bm25])
         name = "RRF(Reranked-Embedding, Reranked-BM25)"
         output_path = PHASE2 / "eval" / f"rrf_rerank_results{suffix}.md"
+    elif args.rrf_hyde:
+        index = RRFIndex([HydeIndex(EmbeddingIndex(chunks)), BM25Index(chunks)])
+        name = "RRF(HyDE, BM25)"
+        output_path = PHASE2 / "eval" / f"rrf_hyde_results{suffix}.md"
+    else:
+        embedding_index = EmbeddingIndex(chunks)
+        bm25_index = BM25Index(chunks)
+        index = RRFIndex([
+            embedding_index,
+            bm25_index,
+            HydeIndex(embedding_index),
+            BM25HydeIndex(bm25_index),
+        ])
+        name = "RRF(Embedding, BM25, HyDE, BM25-HyDE)"
+        output_path = PHASE2 / "eval" / f"rrf_all_four_results{suffix}.md"
 
     generate_report(index, name, output_path, k=args.k)
 

@@ -100,3 +100,25 @@ class HydeIndex:
         hypothetical = generate_hypothetical_answer(query)
         query_vector = numpy.array(embed_text(hypothetical))
         return self.embedding_index.search_by_vector(query_vector, k)
+
+
+class BM25HydeIndex:
+    """HyDE applied to sparse retrieval instead of dense: generate the same
+    kind of hypothetical answer, but feed its TEXT directly into
+    BM25Index.search() (which already takes a raw string) instead of
+    embedding it. Tests whether the question/answer phrasing mismatch that
+    motivates HyDE for embeddings also helps - or also backfires via the
+    same anchoring risk - for keyword-based retrieval.
+
+    Each instance generates its own hypothetical answer independently of
+    HydeIndex (a separate LLM call, a separate sample) rather than sharing
+    one hypothetical between both - simpler to compose, at the cost of two
+    LLM calls instead of one when both are fused together.
+    """
+
+    def __init__(self, bm25_index):
+        self.bm25_index = bm25_index
+
+    def search(self, query: str, k: int = 5) -> list[dict]:
+        hypothetical = generate_hypothetical_answer(query)
+        return self.bm25_index.search(hypothetical, k)

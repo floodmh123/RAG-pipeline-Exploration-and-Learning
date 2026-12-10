@@ -2,9 +2,11 @@
 
 **This phase is not finished**, though all three candidate directions identified at the
 end of Phase 1 (BM25, HyDE, cross-encoder reranking) are now built and measured, plus
-meta-RRF and a rerank-then-fuse variant tried along the way. Remaining: full-pipeline
-(generation + judging) results for reranking and meta-RRF, and a final
-cross-technique write-up. This README will be updated as those are added.
+several fusion variants tried along the way (meta-RRF, rerank-then-fuse, and a 4-way
+fusion of embedding/BM25/HyDE/BM25-HyDE that reached **54/57 at k=20 — the best result
+in this project so far**, exactly matching the theoretical embedding+BM25 ceiling).
+Remaining: full-pipeline (generation + judging) results for reranking and meta-RRF, and
+a final cross-technique write-up. This README will be updated as those are added.
 
 ## Structure: what's shared from Phase 1, what's new here
 
@@ -52,6 +54,8 @@ Everything else here is new:
    existing chunk vectors with it via `search_by_vector()` (added to Phase 1's
    `EmbeddingIndex` specifically to support this reuse). See the dedicated section below
    — regresses relative to plain embedding search, for reasons traced concretely.
+   `BM25HydeIndex` (same file) applies the same hypothetical-answer idea to sparse
+   retrieval instead, feeding the generated text into `BM25Index.search()` directly.
 7. **Unified CLI** (`main.py`) — `--embedding` / `--bm25` / `--rrf` / `--rerank --base
    {embedding,bm25,rrf}` / `--meta` (RRF-fuses the plain-RRF and reranked-RRF rankings;
    see the dedicated section below) select which retrieval mode runs the golden-set
@@ -567,6 +571,77 @@ reranking loses the cross-method pool-widening benefit that fusing *before* rera
 provides for free.
 
 See `eval/rrf_rerank_results.md` (and `_k10`/`_k15`/`_k20`) for the complete reports.
+
+## Fusing HyDE with BM25: does maximum disagreement translate into maximum gain?
+
+HyDE's pairwise unoverlap against every other method, at k=5 (symmetric difference / 57):
+
+| Pair | Unoverlapped |
+|---|---|
+| HyDE vs Embedding | **12.3%** — lowest of any pair measured |
+| HyDE vs RRF | 24.6% |
+| HyDE vs RRF-rerank | 26.3% |
+| HyDE vs Reranked-RRF | 26.3% |
+| HyDE vs Meta-RRF | 28.1% |
+| HyDE vs BM25 | **36.8%** — highest of any pair measured |
+
+HyDE disagrees least with plain Embedding (12.3%) — unsurprising, since `HydeIndex` searches
+the *exact same* chunk vectors `EmbeddingIndex` does via `search_by_vector()`, just with a
+different query vector; the underlying dense-retrieval mechanics stay close to its own
+"parent" method despite the conceptual change. HyDE disagrees *most* with BM25 (36.8%,
+higher than plain Embedding-vs-BM25's 28.1%) — the two most different approaches in this
+project compounding on top of an already-large embedding/BM25 gap.
+
+**`main.py --rrf-hyde` tests whether that maximum disagreement translates into a maximum
+RRF gain** by fusing `HydeIndex` with `BM25Index`:
+
+| k | RRF(HyDE, BM25) |
+|---|---|
+| 5  | 43/57 |
+| 10 | 50/57 |
+| 15 | 52/57 |
+| 20 | 52/57 |
+
+**Answer: no, not especially** — at k=5 this ties plain RRF(Embedding, BM25)'s 43/57,
+not an improvement. High disagreement between two methods isn't automatically useful
+material for RRF — some of HyDE's divergence from BM25 is simply HyDE being *confidently
+wrong* (the anchoring risk), which RRF cannot distinguish from genuine complementary
+insight. Disagreement is necessary for fusion to have anything to combine, but it isn't
+sufficient; the disagreement also has to be the useful kind.
+
+## RRF(Embedding, BM25, HyDE, BM25-HyDE): a new overall project best at k=20
+
+A natural extension: rather than choosing one pairing, fuse **four** lists at once via
+`main.py --rrf-all-four` — plain `EmbeddingIndex`, plain `BM25Index`, `HydeIndex`
+(hypothetical answer embedded densely), and a new `BM25HydeIndex` (`retrieval/hyde.py`'s
+`generate_hypothetical_answer()` reused, but its text fed into BM25 instead of embedded —
+a *separately* generated hypothetical passage, not the same one `HydeIndex` uses).
+
+| k | RRF(HyDE, BM25) | **RRF(all four)** |
+|---|---|---|
+| 5  | 43/57 | 46/57 |
+| 10 | 50/57 | 51/57 |
+| 15 | 52/57 | 52/57 |
+| 20 | 52/57 | **54/57** |
+
+**54/57 at k=20 is the best result found anywhere in this entire project** — beating
+every previous k=20 result (plain RRF, Reranked-RRF, Meta-RRF, and `--rrf-rerank` were all
+tied at 51/57). This number is worth being precise about, not just celebrating: it is
+**exactly** the theoretical ceiling identified earlier in the structural-ceiling section —
+embedding-alone and BM25-alone together cover 54 of 57 questions, with [31] and [47]
+permanently outside both methods' reach (one ranks too far down the full corpus to recover
+at any practical `candidate_k`; the other's evidence doesn't exist intact in any single
+chunk under the current chunking). Checking exactly which 3 questions this configuration
+still misses at k=20 confirms it hit that ceiling precisely: **[31], [40], and [47]** — the
+same hard core, no more, no less. Adding a weak individual method (HyDE, ~37/57 alone) and
+its BM25 counterpart into the fusion didn't invent a way past the ceiling on this run, but
+it did fully saturate everything *within* that ceiling — a meaningfully different, stronger
+claim than any single pairwise fusion had achieved on its own. [40] remains a miss in this
+specific run, consistent with HyDE's documented non-determinism — it's the one member of
+the hard core that has been recovered before, on a different sampled hypothetical answer.
+
+See `eval/rrf_hyde_results.md` and `eval/rrf_all_four_results.md` (plus their `_k10`/
+`_k15`/`_k20` variants) for the complete per-question reports.
 
 ## Still to come
 
