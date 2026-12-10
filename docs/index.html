@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RAG Pipeline — Exploration and Learning</title>
+<style>
+  :root { color-scheme: light; }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) { color-scheme: dark; }
+  }
+  :root[data-theme="dark"] { color-scheme: dark; }
+
+  .viz-root {
+    --surface-1:      #ffffff;
+    --page-plane:     #f9f9f9;
+    --text-primary:   #191919;
+    --text-secondary: #666666;
+    --gridline:       #e7e7e7;
+    --baseline:       #c2c2c2;
+    --border:         rgba(11,11,11,0.10);
+    --series-1:       #257de0; /* blue, slot 1 */
+    --series-1-label: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) .viz-root {
+      --surface-1:      #191919;
+      --page-plane:     #0b0b0b;
+      --text-primary:   #efefef;
+      --text-secondary: #9c9c9c;
+      --gridline:       #303030;
+      --baseline:       #474747;
+      --border:         rgba(255,255,255,0.10);
+      --series-1:       #338ced;
+      --series-1-label: #ffffff;
+    }
+  }
+  :root[data-theme="dark"] .viz-root {
+    --surface-1:      #191919;
+    --page-plane:     #0b0b0b;
+    --text-primary:   #efefef;
+    --text-secondary: #9c9c9c;
+    --gridline:       #303030;
+    --baseline:       #474747;
+    --border:         rgba(255,255,255,0.10);
+    --series-1:       #338ced;
+    --series-1-label: #ffffff;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: var(--page-plane);
+    color: var(--text-primary);
+  }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 48px 24px 96px; }
+  header { margin-bottom: 40px; }
+  .eyebrow {
+    font-size: 13px; font-weight: 600; letter-spacing: 0.04em;
+    text-transform: uppercase; color: var(--text-secondary); margin: 0 0 8px;
+  }
+  h1 { font-size: 28px; margin: 0 0 12px; line-height: 1.25; }
+  .lede { font-size: 16px; color: var(--text-secondary); line-height: 1.6; margin: 0 0 20px; max-width: 640px; }
+  .linkbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .linkbar a {
+    font-size: 13px; font-weight: 600; text-decoration: none; color: var(--text-primary);
+    padding: 7px 14px; border-radius: 7px; border: 1px solid var(--border);
+    background: var(--surface-1);
+  }
+  .linkbar a:hover { background: var(--gridline); }
+  #theme-toggle {
+    margin-left: auto; font-size: 13px; font-weight: 600; cursor: pointer;
+    padding: 7px 14px; border-radius: 7px; border: 1px solid var(--border);
+    background: var(--surface-1); color: var(--text-primary);
+  }
+
+  section { margin-bottom: 44px; }
+  h2 { font-size: 20px; margin: 0 0 4px; }
+  .section-note { font-size: 14px; color: var(--text-secondary); margin: 0 0 20px; line-height: 1.6; max-width: 640px; }
+
+  .card {
+    background: var(--surface-1); border: 1px solid var(--border);
+    border-radius: 12px; padding: 24px;
+  }
+
+  /* --- Ranked bar chart --- */
+  .chart-title { font-size: 14px; font-weight: 600; margin: 0 0 2px; }
+  .chart-sub { font-size: 12.5px; color: var(--text-secondary); margin: 0 0 20px; }
+  .bar-row { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; position: relative; }
+  .bar-row:last-child { margin-bottom: 0; }
+  .bar-label {
+    width: 240px; flex-shrink: 0; font-size: 13px; text-align: right;
+    line-height: 1.3; color: var(--text-primary);
+  }
+  .bar-track { flex: 1; position: relative; height: 24px; }
+  .bar-fill {
+    position: absolute; left: 0; top: 0; height: 24px;
+    background: var(--series-1);
+    border-radius: 0 4px 4px 0;
+    display: flex; align-items: center;
+    transition: filter 0.1s ease;
+  }
+  .bar-row:hover .bar-fill { filter: brightness(1.08); }
+  .bar-value {
+    width: 56px; flex-shrink: 0;
+    font-size: 12.5px; font-weight: 600; color: var(--text-primary); white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .bar-axis {
+    display: flex; margin: 10px 70px 0 254px; border-top: 1px solid var(--gridline);
+    padding-top: 6px; position: relative; height: 16px;
+  }
+  .bar-axis span {
+    position: absolute; font-size: 11px; color: var(--text-secondary);
+    font-variant-numeric: tabular-nums; transform: translateX(-50%);
+  }
+  .badge-best {
+    display: inline-block; font-size: 10.5px; font-weight: 700; letter-spacing: 0.02em;
+    text-transform: uppercase; color: var(--series-1); margin-left: 6px;
+  }
+
+  .tooltip {
+    position: fixed; pointer-events: none; z-index: 50;
+    background: var(--text-primary); color: var(--surface-1);
+    font-size: 12.5px; padding: 6px 10px; border-radius: 6px;
+    opacity: 0; transform: translate(-50%, -100%); transition: opacity 0.08s ease;
+    white-space: nowrap;
+  }
+  .tooltip.visible { opacity: 1; }
+
+  /* --- Tables --- */
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td {
+    text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--gridline);
+  }
+  th { color: var(--text-secondary); font-weight: 600; font-size: 12.5px; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr:last-child td { border-bottom: none; }
+  .best-cell { font-weight: 700; }
+  .rank-cell { color: var(--text-secondary); width: 28px; }
+
+  details { margin-top: 18px; }
+  summary {
+    cursor: pointer; font-size: 13.5px; font-weight: 600; color: var(--text-secondary);
+    padding: 4px 0;
+  }
+  .table-wrap { margin-top: 18px; }
+
+  ol.lessons, ul.recs { padding-left: 20px; margin: 0; }
+  ol.lessons li, ul.recs li { margin-bottom: 14px; font-size: 14.5px; line-height: 1.6; }
+  ol.lessons li:last-child, ul.recs li:last-child { margin-bottom: 0; }
+  ol.lessons strong, ul.recs strong { color: var(--text-primary); }
+
+  footer {
+    margin-top: 56px; padding-top: 24px; border-top: 1px solid var(--border);
+    font-size: 13px; color: var(--text-secondary); line-height: 1.6;
+  }
+  footer a { color: var(--text-secondary); }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<div class="wrap">
+
+  <header>
+    <p class="eyebrow">RAG Pipeline — Exploration and Learning</p>
+    <h1>Retrieval results, measured against a 57-question golden set</h1>
+    <p class="lede">
+      A from-scratch, phase-by-phase build of a Retrieval-Augmented Generation pipeline
+      over a real SEC 8-K filing. Every technique below was built, then measured, then
+      written up — including the ones that made results worse. This page summarizes the
+      headline numbers; the linked docs have the full mechanism traces.
+    </p>
+    <div class="linkbar">
+      <a href="https://github.com/floodmh123/RAG-pipline-Exploration-and-Learning" target="_blank" rel="noopener">GitHub repo</a>
+      <a href="https://github.com/floodmh123/RAG-pipline-Exploration-and-Learning/tree/main/phase%201" target="_blank" rel="noopener">Phase 1 — embedding baseline</a>
+      <a href="https://github.com/floodmh123/RAG-pipline-Exploration-and-Learning/tree/main/phase%202" target="_blank" rel="noopener">Phase 2 — fusion, rerank, HyDE</a>
+      <a href="https://github.com/floodmh123/RAG-pipline-Exploration-and-Learning/blob/main/phase%202/docs/10_conclusion.md" target="_blank" rel="noopener">Full write-up</a>
+      <button id="theme-toggle" type="button">Dark mode</button>
+    </div>
+  </header>
+
+  <section>
+    <h2>Retrieval accuracy at k=5</h2>
+    <p class="section-note">
+      Hits out of 57 golden-set questions — the narrowest, cheapest context handed to the
+      generator. Ranked largest first. Every technique reorders or fuses candidates that
+      plain embedding and BM25 search already found; none of them retrieves a chunk
+      neither first-pass method surfaces at all.
+    </p>
+    <div class="card">
+      <p class="chart-title">Hits out of 57, by retrieval configuration</p>
+      <p class="chart-sub">k=5 · candidate pool width 20 for every fusion/rerank technique</p>
+      <div id="chart"></div>
+      <div class="bar-axis" id="bar-axis"></div>
+
+      <details>
+        <summary>Show exact numbers as a table</summary>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th class="rank-cell">#</th><th>Configuration</th><th class="num">Hits / 57</th></tr></thead>
+            <tbody id="table-body"></tbody>
+          </table>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <section>
+    <h2>The widest context tested (k=20)</h2>
+    <p class="section-note">
+      The 4-way fusion (Embedding + BM25 + HyDE + BM25-HyDE) reaches <strong>54/57 in 2 of
+      3 independent runs</strong> — the exact theoretical ceiling of what embedding and
+      BM25's own candidate pools can support. The third run undershot to 52/57, since the
+      fusion includes HyDE's non-determinism. Every other, fully deterministic technique
+      tops out at 51/57.
+    </p>
+  </section>
+
+  <section>
+    <h2>Full-pipeline scores (retrieval → generation → LLM-as-judge)</h2>
+    <p class="section-note">
+      The RAG Triad, scored 0–3 by an LLM judge on the same 57 questions, for the four
+      configurations run all the way through generation rather than retrieval alone.
+    </p>
+    <div class="card">
+      <table>
+        <thead>
+          <tr>
+            <th>Method</th>
+            <th class="num">Context Relevance</th>
+            <th class="num">Groundedness</th>
+            <th class="num">Answer Relevance</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>Embedding-only</td><td class="num">1.86 / 3</td><td class="num">2.91 / 3</td><td class="num">3.00 / 3</td></tr>
+          <tr><td>BM25</td><td class="num">2.09 / 3</td><td class="num best-cell">3.00 / 3</td><td class="num">3.00 / 3</td></tr>
+          <tr><td>Reranked-RRF</td><td class="num best-cell">2.18 / 3</td><td class="num best-cell">3.00 / 3</td><td class="num">3.00 / 3</td></tr>
+          <tr><td>Meta-RRF</td><td class="num">2.14 / 3</td><td class="num">2.91 / 3</td><td class="num">3.00 / 3</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Five lessons that generalized beyond this corpus</h2>
+    <div class="card">
+      <ol class="lessons">
+        <li><strong>Simple beats clever by default.</strong> Plain BM25 alone (44/57) beat naive RRF hybrid fusion (43/57) at k=5. Every technique here was measured before being assumed to help — several genuinely didn't, on first try.</li>
+        <li><strong>The dominant lever was candidate-pool width relative to the final cutoff</strong>, not algorithmic cleverness. Nearly every "surprising regression" traced back to how much narrower the final k was than the fixed candidate pool (k=20) each technique drew from.</li>
+        <li><strong>There is a hard, measurable ceiling on pure recombination</strong> — RRF, reranking, and meta-RRF only reorder or fuse what embedding-alone or BM25-alone already found. That ceiling measured precisely at 54/57; only a genuinely different query mechanism (HyDE) could exceed it.</li>
+        <li><strong>A different mechanism is necessary but not sufficient.</strong> HyDE had the right structural property to escape the ceiling, but alone it regressed performance (37/57, worst single method) — its fabricated passages were often actively counterproductive.</li>
+        <li><strong>Disagreement between methods doesn't guarantee fusion benefit</strong>, and retrieval quality doesn't automatically track generation quality — Meta-RRF's stronger retrieval produced worse-grounded generated answers than plain BM25.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section>
+    <h2>What this phase would recommend, practically</h2>
+    <div class="card">
+      <ul class="recs">
+        <li><strong>Cheapest, narrowest context (k=5):</strong> RRF(Embedding, BM25-HyDE) — the best result found, though under-investigated.</li>
+        <li><strong>Widest, most complete recall (k=20):</strong> the 4-way fusion — reaches the maximum achievable from this document's chunking in most (2 of 3) runs, at the cost of 2 extra LLM calls per query and accepting partial non-determinism.</li>
+        <li><strong>If only one technique, keep it simple:</strong> BM25 alone — a strong, deterministic, zero-API-cost baseline that beats embedding-only outright.</li>
+        <li><strong>Don't reach for RRF or reranking reflexively</strong> without checking the candidate-pool-vs-final-k ratio first.</li>
+      </ul>
+    </div>
+  </section>
+
+  <footer>
+    Built from scratch against a real SEC 8-K filing (The Ensign Group), with a
+    hand-curated 57-question golden set. See the
+    <a href="https://github.com/floodmh123/RAG-pipline-Exploration-and-Learning/blob/main/phase%202/docs/10_conclusion.md" target="_blank" rel="noopener">full conclusion</a>
+    for every experiment's mechanism trace, and the
+    <a href="https://github.com/floodmh123/RAG-pipline-Exploration-and-Learning/blob/main/phase%202/PIPELINE_BUILDER.md" target="_blank" rel="noopener">pipeline builder</a>
+    for a visual, drag-and-drop way to compose these techniques.
+  </footer>
+
+<div class="tooltip" id="tooltip"></div>
+</div>
+</div>
+
+<script>
+  const DATA = [
+    { name: "RRF(Embedding, BM25-HyDE)", hits: 48, best: true },
+    { name: "Meta-RRF", hits: 47 },
+    { name: "RRF(all four: Emb, BM25, HyDE, BM25-HyDE)", hits: 46 },
+    { name: "Reranked-RRF", hits: 46 },
+    { name: "BM25-only", hits: 44 },
+    { name: "RRF(Rerank-Emb, Rerank-BM25)", hits: 44 },
+    { name: "RRF(HyDE, BM25)", hits: 43 },
+    { name: "RRF (plain, Embedding+BM25)", hits: 43 },
+    { name: "Embedding-only", hits: 38 },
+    { name: "HyDE-only", hits: 37 },
+  ];
+  const TOTAL = 57;
+  const AXIS_MAX = 50; // bars can run slightly past the last tick, matching the data
+
+  const chart = document.getElementById("chart");
+  const axis = document.getElementById("bar-axis");
+  const tbody = document.getElementById("table-body");
+  const tooltip = document.getElementById("tooltip");
+
+  let rank = 0, lastHits = null;
+  DATA.forEach((d, i) => {
+    if (d.hits !== lastHits) rank = i + 1;
+    lastHits = d.hits;
+    const pct = (d.hits / AXIS_MAX) * 100;
+
+    const row = document.createElement("div");
+    row.className = "bar-row";
+    row.innerHTML = `
+      <div class="bar-label">${d.name}${d.best ? '<span class="badge-best">Best at k=5</span>' : ''}</div>
+      <div class="bar-track">
+        <div class="bar-fill" style="width:${pct}%"></div>
+      </div>
+      <span class="bar-value">${d.hits}/${TOTAL}</span>
+    `;
+    row.addEventListener("mousemove", (e) => {
+      tooltip.textContent = `${d.name}: ${d.hits}/${TOTAL} (${Math.round(d.hits/TOTAL*100)}%)`;
+      tooltip.style.left = e.clientX + "px";
+      tooltip.style.top = (e.clientY - 12) + "px";
+      tooltip.classList.add("visible");
+    });
+    row.addEventListener("mouseleave", () => tooltip.classList.remove("visible"));
+    chart.appendChild(row);
+
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td class="rank-cell">${rank}</td><td>${d.name}</td><td class="num${d.best ? ' best-cell' : ''}">${d.hits} / ${TOTAL}</td>`;
+    tbody.appendChild(tr);
+  });
+
+  [0, 10, 20, 30, 40, 50].forEach((v) => {
+    const tick = document.createElement("span");
+    tick.style.left = (v / AXIS_MAX * 100) + "%";
+    tick.textContent = v;
+    axis.appendChild(tick);
+  });
+
+  const toggle = document.getElementById("theme-toggle");
+  const applyTheme = (t) => {
+    document.documentElement.setAttribute("data-theme", t);
+    toggle.textContent = t === "dark" ? "Light mode" : "Dark mode";
+  };
+  const saved = localStorage.getItem("theme");
+  if (saved) applyTheme(saved);
+  else toggle.textContent = window.matchMedia("(prefers-color-scheme: dark)").matches ? "Light mode" : "Dark mode";
+  toggle.addEventListener("click", () => {
+    const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    localStorage.setItem("theme", next);
+    applyTheme(next);
+  });
+</script>
+</body>
+</html>
