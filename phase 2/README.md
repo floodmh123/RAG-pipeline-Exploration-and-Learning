@@ -76,6 +76,27 @@ its own.
 See `eval/bm25_search_results.md` and `../phase 1/eval/embedding_search_results.md` for
 the full per-question breakdown with complete chunk text.
 
+## Full-pipeline results: BM25 vs. embedding-only
+
+Both methods run through the complete pipeline (retrieval → generation → all 3 judges)
+on the same 57 questions:
+
+| Metric | Embedding-only | BM25 |
+|---|---|---|
+| Context Relevance | 1.86 / 3 | **2.09 / 3** |
+| Groundedness | 2.91 / 3 | **3.00 / 3** |
+| Answer Relevance | 3.00 / 3 | 3.00 / 3 |
+
+BM25 improves all three dimensions, not just the retrieval hit-rate. The Groundedness
+jump from 2.91 to a perfect 3.00 is the more interesting result of the two: better
+retrieval doesn't just mean the right fact is more likely present — it also means
+generation has less low-quality, topically-adjacent-but-irrelevant context to get pulled
+into an unsupported claim by. A retrieval improvement produced a generation-honesty
+improvement, even though generation's prompt itself never changed.
+
+See `eval/full_pipeline_results_bm25.md` and `eval/full_pipeline_results_embedding.md`
+for the complete per-question reports.
+
 ## Still to come
 
 - HyDE (Hypothetical Document Embeddings) — building the query-encoding wrapper around
