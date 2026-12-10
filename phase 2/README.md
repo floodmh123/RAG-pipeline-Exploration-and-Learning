@@ -29,12 +29,18 @@ Everything else here is new:
    `isalnum()`, not `isalpha()`, decides what counts as punctuation to strip from token
    edges, since this document is full of numeric tokens like "$600" and "78.7%" that a
    naive tokenizer would mangle).
-2. **Generation** (`generation/generate.py`) — given a question and retrieved chunks,
+2. **RRF fusion** (`retrieval/rrf.py`) — `reciprocal_rank_fusion()` and `RRFIndex`,
+   combining BM25's and embedding's rankings into one. See the dedicated section below —
+   the result here is a genuine, diagnosed regression, not an improvement.
+3. **Generation** (`generation/generate.py`) — given a question and retrieved chunks,
    produces a final answer using only that context, with citations, and an explicit
    instruction to decline rather than guess when the context is insufficient.
-3. **LLM-as-Judge** (`eval/judge.py`, `eval/full_report.py`) — the RAG Triad (Context
+4. **LLM-as-Judge** (`eval/judge.py`, `eval/full_report.py`) — the RAG Triad (Context
    Relevance, Groundedness, Answer Relevance), carried over from Phase 1 where it was
    first built and verified, now re-run against the expanded 57-question set.
+5. **Unified CLI** (`main.py`) — `--embedding` / `--bm25` / `--rrf` select which
+   retrieval mode runs the golden-set eval, replacing three separate single-purpose
+   scripts with one entry point.
 
 ## Findings so far: BM25 vs. embedding-only, on the expanded 57-question set
 
@@ -97,6 +103,45 @@ improvement, even though generation's prompt itself never changed.
 See `eval/full_pipeline_results_bm25.md` and `eval/full_pipeline_results_embedding.md`
 for the complete per-question reports.
 
+## RRF (hybrid BM25 + embedding) — a counterintuitive regression
+
+`retrieval/rrf.py` fuses BM25's and embedding's rankings via Reciprocal Rank Fusion
+(RRF): each chunk's score is the sum, across every method's ranked list it appears in,
+of `1 / (rrf_k + rank)` — using each method's *rank position*, not its raw score, since
+BM25 scores and cosine similarities aren't on comparable scales. `RRFIndex` wraps both
+underlying indices, requests a wider `candidate_k=20` from each (not just the final
+k=5), fuses, then returns the top-k. `main.py` provides `--embedding`/`--bm25`/`--rrf`
+as one unified CLI for all three modes.
+
+Result: **43/57 — worse than BM25 alone (44/57)**, not the "best of both worlds" hybrid
+search is often assumed to be. Diagnosed exactly why on the clearest case, the
+CEO-name question BM25 was specifically built to fix:
+
+- BM25 ranked the correct chunk **#1 of 20** — its strongest possible signal
+  (RRF contribution: `1/(60+1) ≈ 0.0164`).
+- Embedding didn't surface that chunk anywhere in its own top-20 at all (contribution: `0`).
+- Several *other* chunks that happened to appear somewhere in **both** methods' top-20
+  lists (even at mediocre individual ranks in each) accumulated **combined** scores
+  that outweighed BM25's single, maximally-confident vote — so a chunk neither method
+  was truly confident about outranked the chunk one method was completely sure of.
+
+**Why this happens, structurally:** RRF rewards cross-method *agreement*, which is a
+reasonable prior when each method's candidate pool is a small slice of a huge corpus
+(the pool each method returns from large-scale search), making "both methods happened to
+surface this" genuinely informative. But this document has only ~122 chunks total, and
+`candidate_k=20` already covers roughly a sixth of the entire corpus — at that scale,
+"appearing in both top-20 lists" is close to coincidental, not a meaningful signal, so
+RRF ends up discounting a method's single strongest, correct vote in favor of two
+mediocre-but-overlapping ones. This is a real, measured limitation of RRF specifically
+at small-corpus scale, not a bug in the fusion math itself — it's the wrong tool's
+assumptions for this corpus size, and worth remembering rather than assuming "hybrid
+search" is a strict upgrade by default.
+
+RRF *did* fix 3 of BM25's 13 misses (a Delaware-incorporation lookup, a temporal
+question, and one false-premise question) while introducing 4 new regressions on
+questions BM25 alone got right — net negative on this corpus. See
+`eval/rrf_search_results.md` for the full breakdown.
+
 ## Still to come
 
 - HyDE (Hypothetical Document Embeddings) — building the query-encoding wrapper around
@@ -131,11 +176,13 @@ uv sync
 
 echo "OPENAI_API_KEY=sk-placeholder" > .env   # no real key needed for this command
 
-uv run python eval/run_bm25_eval.py
+uv run python main.py --bm25
 ```
 
 Expected output: `Saved to .../phase 2/eval/bm25_search_results.md. 44/57 hits.` — and
 that file's content should be identical to the one already committed in this repo.
+(`main.py --embedding` and `main.py --rrf` work the same way, with the same zero-API-cost
+property, reproducing 38/57 and 43/57 respectively.)
 
 ### Running the rest of Phase 2 (costs real API calls)
 
