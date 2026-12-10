@@ -1,8 +1,9 @@
 # Phase 2 — Sparse Retrieval, Generation, and LLM-as-Judge (Work in Progress)
 
-**This phase is not finished.** BM25, RRF hybrid fusion, and cross-encoder reranking are
-built and verified; HyDE (the remaining candidate direction identified at the end of
-Phase 1) is not yet started. This README will be updated as that's added.
+**This phase is not finished.** BM25, RRF hybrid fusion, cross-encoder reranking, and a
+meta-RRF fusion of the two are built and verified; HyDE (the remaining candidate
+direction identified at the end of Phase 1) is not yet started. This README will be
+updated as that's added.
 
 ## Structure: what's shared from Phase 1, what's new here
 
@@ -46,8 +47,9 @@ Everything else here is new:
    one forward pass, unlike the bi-encoder in `EmbeddingIndex` which never lets the two
    sides interact while being encoded) before returning the narrower final top-k.
 6. **Unified CLI** (`main.py`) — `--embedding` / `--bm25` / `--rrf` / `--rerank --base
-   {embedding,bm25,rrf}` select which retrieval mode runs the golden-set eval, replacing
-   separate single-purpose scripts with one entry point.
+   {embedding,bm25,rrf}` / `--meta` (RRF-fuses the plain-RRF and reranked-RRF rankings;
+   see the dedicated section below) select which retrieval mode runs the golden-set
+   eval, replacing separate single-purpose scripts with one entry point.
 
 ## How `k` and `candidate_k` actually interact
 
@@ -211,10 +213,30 @@ trials:
 | 15 | 47/57 | 48/57 | **51/57** |
 | 20 | 50/57 | 50/57 | **51/57** |
 
+**Unoverlapped**, here, is computed *pairwise* between exactly two methods A and B: the
+number of questions A gets right that B doesn't, plus the number B gets right that A
+doesn't, as a percentage of 57 (symmetric difference / 57) — no third method is
+considered at all:
+
+| k | Emb vs BM25 | Emb vs RRF | BM25 vs RRF |
+|---|---|---|---|
+| 5  | 28.1% | 15.8% | 12.3% |
+| 10 | 19.3% | 12.3% | 10.5% |
+| 15 | 15.8% | 10.5% | 5.3% |
+| 20 | 14.0% | 12.3% | 5.3% |
+
+Embedding and BM25 disagree on over a quarter of all 57 questions at k=5 (28.1%) — the
+two methods are finding quite different things, which is exactly the raw material RRF
+has to work with. That disagreement shrinks steadily as k widens (28.1% → 14.0%),
+tracking both methods' hit rates converging upward toward the same ceiling. BM25 vs RRF
+disagrees the least of the three pairs at every k (5.3-12.3%) — unsurprising, since RRF
+is built partly from BM25's own ranking.
+
 **RRF's disadvantage at k=5 completely reverses by k=10 and stays reversed.** At k=5,
-RRF trailed BM25-alone. At every wider k tested, RRF matches or beats *both* individual
-methods — and its margin over the better individual method actually grows (k=10: +2
-over BM25; k=15: +3 over BM25).
+RRF trailed BM25-alone by **-1.8%** (43 vs 44, i.e. -1 of 57 questions). At every wider k
+tested, RRF matches or beats *both* individual methods — and its margin over the better
+individual method actually grows (k=10: **+3.5%** over BM25, 49 vs 47; k=15: **+5.3%**
+over BM25, 51 vs 48).
 
 **Why the reversal happens, verified precisely at k=20:** `RRFIndex` can only ever
 promote a chunk into its fused top-k if that chunk was already present in at least one
@@ -255,6 +277,13 @@ at k=5:
 | Reranked, embedding first-pass | 43/57 |
 | Reranked, BM25 first-pass | 44/57 |
 | **Reranked, RRF first-pass** | **46/57** |
+
+Pairwise unoverlapped (first-pass vs its own reranked version, at k=5): Embedding vs
+Reranked-Embedding **12.3%**, BM25 vs Reranked-BM25 **10.5%**, RRF vs Reranked-RRF
+**12.3%**. Reranked-RRF's edge over RRF alone (**+5.3%**, 46 vs 43) is a small net gain
+carved out of that larger 12.3% of genuinely disagreeing questions — reranking changes
+quite a few individual answers in both directions, not just the ones that net out to an
+improvement (see the CEO-question trace below for one specific case it fixed).
 
 Reranking over RRF's output is the best k=5 result found anywhere in this project so
 far — beating every single-stage method and every un-reranked configuration.
@@ -298,6 +327,24 @@ numbers above:
 | 15 | 47/57 | 46/57 | 48/57 | 49/57 | 51/57 | 50/57 |
 | 20 | 50/57 | 50/57 | 50/57 | 50/57 | 51/57 | 51/57 |
 
+Pairwise unoverlapped, each first-pass method against its own reranked version
+(symmetric difference / 57):
+
+| k | Emb vs Emb-reranked | BM25 vs BM25-reranked | RRF vs RRF-reranked |
+|---|---|---|---|
+| 5  | 12.3% | 10.5% | 12.3% |
+| 10 | 7.0% | 3.5% | 7.0% |
+| 15 | 5.3% | 1.8% | 1.8% |
+| 20 | 0.0% | 0.0% | 0.0% |
+
+All three pairs reach **exactly 0.0%** disagreement at k=20 — reranking and its own
+first-pass input agree on literally every question at that k, which is the direct,
+visible consequence of the mechanical guarantee below (same 20-chunk set, just
+reordered, so there's no way for the two to differ on any single question's hit/miss
+status). The disagreement is largest at k=5 for embedding and RRF (12.3% each) and
+smaller for BM25 (10.5%) — consistent with BM25's own narrow ranking already being more
+reliable, leaving the reranker less room to actually change an answer either way.
+
 **A mechanically-guaranteed check this data confirms exactly:** at k=20, `candidate_k`
 (also 20) equals the final k, so reranking can only reorder the same 20-chunk set, never
 change *which* chunks are in it — and since the hit-rate check only asks "is the right
@@ -307,21 +354,70 @@ or a null result; it's the implementation behaving exactly as the algorithm requ
 and a useful sanity check that nothing is broken.
 
 **Reranking's real benefit is concentrated at narrow k, and actually reverses at k=10-15
-for RRF specifically.** At k=5, reranking helps or ties in every configuration (embedding
-+5, BM25 +0, RRF +3) — this is where it matters most, since a narrow cutoff is exactly
-when a bad ordering costs you a hit. But reranking over RRF's candidates is *worse* than
-RRF alone at k=10 (47 vs 49) and k=15 (50 vs 51) — the cross-encoder's own imperfect
-judgment can occasionally *demote* a chunk RRF's fusion had already ranked correctly,
-trading one source of ranking error for a different one. Reranking is not a strict
-upgrade at every k; it's specifically valuable when the first-pass ranking within a
-narrow cutoff is unreliable, and can add noise when the first-pass ranking (at a wider,
-more forgiving cutoff) was already good enough.
+for RRF specifically.** At k=5, reranking helps or ties in every configuration
+(embedding **+8.8%**, BM25 **+0.0%**, RRF **+5.3%**, all /57) — this is where it matters
+most, since a narrow cutoff is exactly when a bad ordering costs you a hit. But reranking
+over RRF's candidates is *worse* than RRF alone at k=10 (**-3.5%**, 47 vs 49) and k=15
+(**-1.8%**, 50 vs 51) — the cross-encoder's own imperfect judgment can occasionally
+*demote* a chunk RRF's fusion had already ranked correctly, trading one source of
+ranking error for a different one. Reranking is not a strict upgrade at every k; it's
+specifically valuable when the first-pass ranking within a narrow cutoff is unreliable,
+and can add noise when the first-pass ranking (at a wider, more forgiving cutoff) was
+already good enough.
 
-**BM25 reranked shows no k=5 benefit (44→44) while embedding and RRF do (+5, +3)** —
-consistent with BM25's own narrow top-5 already being quite reliable when an exact term
-match exists (less "slack" in a narrow cutoff for reranking to recover), versus
-embedding's and RRF's noisier narrow rankings having more room for a content-aware
-reranker to fix.
+**BM25 reranked shows no k=5 benefit (44→44, +0.0%) while embedding and RRF do (+8.8%,
++5.3%)** — consistent with BM25's own narrow top-5 already being quite reliable when an
+exact term match exists (less "slack" in a narrow cutoff for reranking to recover),
+versus embedding's and RRF's noisier narrow rankings having more room for a
+content-aware reranker to fix.
+
+## Meta-RRF: fusing the plain-RRF ranking with the reranked-RRF ranking
+
+One more configuration worth testing directly: instead of choosing *either* RRF's own
+fusion *or* reranking on top of it, RRF-fuse the two resulting rankings together —
+`RRFIndex([RRFIndex([embedding, bm25]), RerankedIndex(RRFIndex([embedding, bm25]))])`,
+via `main.py --meta`. This asks whether trusting both "raw fusion" and "fusion +
+cross-encoder" as two independent signals, then fusing *those*, beats picking one:
+
+| k | Embedding | BM25 | RRF | Reranked-RRF | **Meta-RRF** |
+|---|---|---|---|---|---|
+| 5  | 38/57 | 44/57 | 43/57 | 46/57 | **47/57** |
+| 10 | 44/57 | 47/57 | **49/57** | 47/57 | 48/57 |
+| 15 | 47/57 | 48/57 | **51/57** | 50/57 | 50/57 |
+| 20 | 50/57 | 50/57 | **51/57** | 51/57 | 51/57 |
+
+Pairwise unoverlapped, Meta-RRF against each of its two direct inputs (symmetric
+difference / 57):
+
+| k | Meta vs RRF | Meta vs Reranked-RRF |
+|---|---|---|
+| 5  | 10.5% | 1.8% |
+| 10 | 5.3% | 1.8% |
+| 15 | 1.8% | 3.5% |
+| 20 | 0.0% | 0.0% |
+
+Meta disagrees with plain RRF considerably more than it disagrees with Reranked-RRF at
+k=5 (10.5% vs 1.8%) — meta-RRF's own answers track the reranked ranking far more closely
+than the un-reranked one, even though it's built by fusing both as equal inputs.
+
+**47/57 at k=5 is a new overall best for this project** — beating reranked-RRF's 46/57
+by **+1.8%** (1/57). But at every wider k, meta-RRF does **not** exceed plain RRF's own
+ceiling: **-1.8%** at k=10 (48 vs 49), **-1.8%** at k=15 (50 vs 51), and exactly tied
+(**+0.0%**) at k=20 (51 vs 51) — the same narrow-k-only pattern reranking alone showed,
+now one level further composed.
+
+**The k=20 tie is mechanically guaranteed, not a coincidence, for a reason specific to
+this configuration:** at k=20, `RerankedIndex`'s own `candidate_k=20` means
+`reranked.search(query, k=20)` reorders *exactly* the same 20-chunk set
+`rrf_base.search(query, k=20)` already returned — verified directly: both report
+51/57 at k=20, identically. Since "reranked" and "rrf_base" are then two different
+*orderings of the identical set* at k=20, RRF-fusing them can only ever reproduce that
+same 20-chunk set (fusing two permutations of one set can't introduce or remove a
+member) — so meta-RRF's k=20 result is forced to equal plain RRF's, by construction,
+the same way reranking-alone's k=20 result was forced to match its own first-pass input.
+
+See `eval/meta_rrf_results.md` (and the `_k10`/`_k15`/`_k20` variants) for the complete
+per-question reports.
 
 ## Still to come
 
@@ -329,8 +425,8 @@ reranker to fix.
   `EmbeddingIndex` discussed at the end of Phase 1, and testing empirically whether its
   theorized risk (anchoring trap questions to the LLM's wrong zero-shot prior) actually
   materializes on this document.
-- Full-pipeline (generation + RAG-Triad judging) results for reranking, mirroring the
-  BM25 vs. embedding full-pipeline comparison above.
+- Full-pipeline (generation + RAG-Triad judging) results for reranking and meta-RRF,
+  mirroring the BM25 vs. embedding full-pipeline comparison above.
 - A final comparison write-up once HyDE has also been built and measured against the
   same 57-question set.
 
