@@ -11,11 +11,19 @@ Usage:
     uv run python main.py --rerank --base {embedding,bm25,rrf} [--k N]
     uv run python main.py --meta [--k N]
     uv run python main.py --hyde [--k N]
+    uv run python main.py --rrf-rerank [--k N]
 
 --meta fuses (via a second RRF pass) the plain RRF ranking with the
 reranked-RRF ranking - i.e. RRF([RRFIndex(...), RerankedIndex(RRFIndex(...))]) -
 testing whether combining "raw fusion" and "fusion + cross-encoder" helps
 beyond either one alone.
+
+--rrf-rerank reranks embedding and BM25 SEPARATELY first, then RRF-fuses
+the two reranked rankings - i.e.
+RRF([RerankedIndex(EmbeddingIndex(...)), RerankedIndex(BM25Index(...))]) -
+a different composition order than --meta: rerank each narrow candidate
+pool individually, then fuse, instead of fusing first and reranking the
+wider fused pool.
 
 --k sets how many chunks are returned per question (default 5). Output
 files are suffixed with the k value when it's non-default (e.g.
@@ -64,6 +72,7 @@ def main() -> None:
     group.add_argument("--rerank", action="store_true", help="Cross-encoder reranking over --base's candidate pool")
     group.add_argument("--meta", action="store_true", help="RRF-fuse the plain RRF ranking with the reranked-RRF ranking")
     group.add_argument("--hyde", action="store_true", help="HyDE: embed an LLM-generated hypothetical answer instead of the question")
+    group.add_argument("--rrf-rerank", action="store_true", help="RRF-fuse Reranked-Embedding and Reranked-BM25 (rerank each first, then fuse)")
     parser.add_argument("--base", choices=["embedding", "bm25", "rrf"], default="rrf", help="First-pass retriever for --rerank (default rrf)")
     parser.add_argument("--k", type=int, default=5, help="Chunks returned per question (default 5)")
     args = parser.parse_args()
@@ -98,10 +107,16 @@ def main() -> None:
         index = RRFIndex([rrf_base, reranked])
         name = "Meta-RRF (RRF + Reranked-RRF)"
         output_path = PHASE2 / "eval" / f"meta_rrf_results{suffix}.md"
-    else:
+    elif args.hyde:
         index = HydeIndex(EmbeddingIndex(chunks))
         name = "HyDE"
         output_path = PHASE2 / "eval" / f"hyde_results{suffix}.md"
+    else:
+        reranked_emb = RerankedIndex(EmbeddingIndex(chunks))
+        reranked_bm25 = RerankedIndex(BM25Index(chunks))
+        index = RRFIndex([reranked_emb, reranked_bm25])
+        name = "RRF(Reranked-Embedding, Reranked-BM25)"
+        output_path = PHASE2 / "eval" / f"rrf_rerank_results{suffix}.md"
 
     generate_report(index, name, output_path, k=args.k)
 
