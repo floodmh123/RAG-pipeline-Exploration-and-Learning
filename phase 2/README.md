@@ -49,6 +49,54 @@ Everything else here is new:
    {embedding,bm25,rrf}` select which retrieval mode runs the golden-set eval, replacing
    separate single-purpose scripts with one entry point.
 
+## How `k` and `candidate_k` actually interact
+
+Every table below reports results at a given `k` (5, 10, 15, or 20) — but `k` doesn't
+mean the same thing for every configuration, and this is worth being precise about
+before reading any of the numbers:
+
+- **Standalone `EmbeddingIndex` / `BM25Index`** (the "Embedding" and "BM25" columns):
+  `k` is passed straight through. At k=10, these genuinely return 10 chunks — not 20.
+- **`RRFIndex`**: regardless of what outer `k` is requested, it *always* asks each
+  underlying method (embedding, BM25) for their own top **`candidate_k=20`** first —
+  this is a separate, hardcoded constant, independent of the outer `k`. It fuses the
+  union of those two 20-item lists (up to 40 unique chunks, fewer if they overlap) via
+  RRF scoring, and only *then* truncates to the outer `k` (`return fused[:k]`). So the
+  fused intermediate ranking can hold up to 40 chunks; what gets returned depends on the
+  caller's `k`, not on `candidate_k`.
+- **`RerankedIndex`**: similarly always pulls its own `candidate_k=20` from whatever it
+  wraps (`self.base_index.search(query, k=self.candidate_k)`), reranks those with the
+  cross-encoder, then truncates to the outer `k`.
+
+**The "Reranked, RRF first-pass" configuration stacks both of the above**, and it's
+worth tracing through explicitly, because there are two *separate* `candidate_k=20`
+values involved, not one:
+
+```
+RerankedIndex.search(query, k=10)
+  -> self.base_index.search(query, k=self.candidate_k=20)      # RerankedIndex's own candidate_k
+       where self.base_index = RRFIndex
+       -> RRFIndex.search(query, k=20) internally does:
+            embedding.search(query, k=20)   # RRF's own, separate candidate_k
+            bm25.search(query, k=20)        # same
+            fuse -> up to 40 unique chunks, ranked by RRF score
+            return fused[:20]               # RRFIndex truncates to the k it was asked for (20)
+  -> RerankedIndex now has exactly 20 candidates (RRF's own top-20, itself drawn from a
+     40-chunk fusion) to rerank
+  -> cross-encoder scores those 20
+  -> return reranked[:10]                   # finally truncated to the real outer k=10
+```
+
+Both `candidate_k` values default to 20 in this project's code, which is why the whole
+pipeline can look like "everything is just 20" at a glance — but they're independent
+parameters (`RRFIndex.__init__`'s `candidate_k` and `RerankedIndex.__init__`'s
+`candidate_k`) that happen to share a default, not the same number by necessity. This
+distinction matters directly for interpreting the k=20 rows in the sweep tables below:
+at k=20, `RerankedIndex`'s requested pool size *equals* its final cutoff, which is
+exactly why reranking can only reorder — never change the membership of — the returned
+set at that specific k (see the mechanically-guaranteed check in the reranking k-sweep
+section).
+
 ## Findings so far: BM25 vs. embedding-only, on the expanded 57-question set
 
 | Method | Hits (source evidence in top-5) |
