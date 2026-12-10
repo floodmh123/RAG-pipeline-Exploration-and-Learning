@@ -28,55 +28,75 @@ HyDE only changes how the QUERY side gets embedded, never the chunk side,
 so there is no reason to re-embed the corpus.
 """
 
+import sys
+from pathlib import Path
+
+import numpy
 from openai import OpenAI
 from dotenv import load_dotenv
+
+sys.path.insert(0, str(Path(__file__).parent.parent.parent / "phase 1" / "embedding"))
+from embedding import embed_text
 
 load_dotenv()
 client = OpenAI()
 
 MODEL = "gpt-4o-mini"
 
+# Grounded in the original HyDE paper (Gao et al. 2022, "Precise Zero-Shot
+# Dense Retrieval without Relevance Labels") and LangChain's practical
+# adaptation of it. Two design choices come directly from that research,
+# not guesswork:
+# 1. The paper is explicit that the hypothetical document is NEVER meant
+#    to be trusted or shown to anyone - it can and will contain fabricated
+#    specifics. It exists only to be embedded. Telling the model this
+#    directly removes any instinct to hedge or decline, which would
+#    otherwise produce a vague passage with a weak, unhelpful embedding.
+# 2. LangChain's own HyDE templates are matched to the TARGET CORPUS's
+#    register (a scientific-paper-style template for a science corpus, a
+#    financial-article-style template for a financial-QA corpus/FiQA) -
+#    the fabricated passage needs to land near real corpus documents in
+#    embedding space, which depends on matching style, not on being
+#    factually correct. Our corpus is an SEC 8-K + press release, so the
+#    prompt below asks specifically for that register, not a generic
+#    "web search" style answer.
+#
+# NOT implemented here, a further refinement the paper actually
+# recommends: generating several (N) hypothetical passages and averaging
+# their embeddings, rather than betting on one generation's phrasing. Left
+# as a documented possible improvement, not built, to keep this first
+# version simple and directly testable before adding that complexity.
+HYDE_SYSTEM_PROMPT = """You are drafting a short hypothetical passage in the style of a formal SEC Form 8-K filing or its accompanying press release - the kind of precise, declarative sentence a company's financial/legal disclosure would actually contain.
+
+Given a question, write a brief passage that directly answers it, phrased as a confident statement of fact - never as a question, and never hedged with "I don't know," a disclaimer, or a request for more information.
+
+You do not have access to the real filing, so the specific facts in your passage (names, dates, dollar amounts) may be entirely fabricated - that is expected and correct. This passage is never shown to anyone and is never treated as a real answer; it exists only to be used for a semantic search over the real document, so writing in a natural, filing-like register matters far more than any specific fact being accurate."""
+
 
 def generate_hypothetical_answer(question: str) -> str:
     """Asks an LLM to write a plausible, hypothetical answer to `question` -
     NOT the real answer (it hasn't read the document), just a reasonable
     best guess at what an answer to this kind of question would look like,
-    phrased the way an answer (not a question) would be phrased.
-
-    TODO: write the prompt. Think about:
-    - This should NOT look up or guess at actual facts from the real
-      document - it has no access to it. It's writing what a plausible
-      SEC-filing-style answer would read like, in general, for this
-      question - style/form, not specific correct facts.
-    - Should it be instructed to hedge, or to commit confidently to a
-      specific-sounding claim? (Think about which produces a vector
-      closer to how a real, confident SEC filing clause reads - and also
-      which one is more likely to anchor to the "common pattern" risk
-      described above.)
-    - Call client.chat.completions.create(model=MODEL, messages=[...]),
-      return response.choices[0].message.content.
+    phrased the way a real filing's answer would be phrased.
     """
-    raise NotImplementedError
+    response = client.chat.completions.create(
+        model=MODEL,
+        messages=[
+            {"role": "system", "content": HYDE_SYSTEM_PROMPT},
+            {"role": "user", "content": f"Question: {question}\n\nPassage:"},
+        ],
+    )
+    return response.choices[0].message.content
 
 
 class HydeIndex:
     def __init__(self, embedding_index):
         """embedding_index is an existing EmbeddingIndex (already built -
         its chunk vectors are precomputed and reused as-is here).
-
-        TODO: store embedding_index on self.
         """
-        raise NotImplementedError
+        self.embedding_index = embedding_index
 
     def search(self, query: str, k: int = 5) -> list[dict]:
-        """
-        TODO:
-        1. hypothetical = generate_hypothetical_answer(query)
-        2. Embed the HYPOTHETICAL ANSWER (not query) - you'll need
-           embed_text() from embedding/embedding.py; check how
-           embedding_search.py imports it (relative to ITS OWN file
-           location, via sys.path) for the pattern to follow here.
-        3. Call self.embedding_index.search_by_vector(that_vector, k) and
-           return its result directly.
-        """
-        raise NotImplementedError
+        hypothetical = generate_hypothetical_answer(query)
+        query_vector = numpy.array(embed_text(hypothetical))
+        return self.embedding_index.search_by_vector(query_vector, k)

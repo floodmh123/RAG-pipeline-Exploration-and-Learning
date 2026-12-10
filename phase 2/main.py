@@ -10,6 +10,7 @@ Usage:
     uv run python main.py --rrf [--k N]
     uv run python main.py --rerank --base {embedding,bm25,rrf} [--k N]
     uv run python main.py --meta [--k N]
+    uv run python main.py --hyde [--k N]
 
 --meta fuses (via a second RRF pass) the plain RRF ranking with the
 reranked-RRF ranking - i.e. RRF([RRFIndex(...), RerankedIndex(RRFIndex(...))]) -
@@ -42,6 +43,7 @@ from embedding_search import EmbeddingIndex
 from bm25_search import BM25Index
 from rrf import RRFIndex
 from rerank import RerankedIndex
+from hyde import HydeIndex
 from report import generate_report
 
 
@@ -61,6 +63,7 @@ def main() -> None:
     group.add_argument("--rrf", action="store_true", help="Hybrid: BM25 + embedding fused via Reciprocal Rank Fusion")
     group.add_argument("--rerank", action="store_true", help="Cross-encoder reranking over --base's candidate pool")
     group.add_argument("--meta", action="store_true", help="RRF-fuse the plain RRF ranking with the reranked-RRF ranking")
+    group.add_argument("--hyde", action="store_true", help="HyDE: embed an LLM-generated hypothetical answer instead of the question")
     parser.add_argument("--base", choices=["embedding", "bm25", "rrf"], default="rrf", help="First-pass retriever for --rerank (default rrf)")
     parser.add_argument("--k", type=int, default=5, help="Chunks returned per question (default 5)")
     args = parser.parse_args()
@@ -87,7 +90,7 @@ def main() -> None:
         index = RerankedIndex(_build_base_index(args.base, chunks))
         name = f"Reranked ({args.base} first-pass)"
         output_path = PHASE2 / "eval" / f"rerank_{args.base}_results{suffix}.md"
-    else:
+    elif args.meta:
         embedding_index = EmbeddingIndex(chunks)
         bm25_index = BM25Index(chunks)
         rrf_base = RRFIndex([embedding_index, bm25_index])
@@ -95,6 +98,10 @@ def main() -> None:
         index = RRFIndex([rrf_base, reranked])
         name = "Meta-RRF (RRF + Reranked-RRF)"
         output_path = PHASE2 / "eval" / f"meta_rrf_results{suffix}.md"
+    else:
+        index = HydeIndex(EmbeddingIndex(chunks))
+        name = "HyDE"
+        output_path = PHASE2 / "eval" / f"hyde_results{suffix}.md"
 
     generate_report(index, name, output_path, k=args.k)
 
