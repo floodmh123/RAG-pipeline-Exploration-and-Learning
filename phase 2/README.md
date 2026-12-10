@@ -135,8 +135,8 @@ imports the `openai` SDK at module load time, which needs *some* string present 
 construct its client, even though that client is never actually called for this path.
 
 ```bash
-git clone https://github.com/floodmh123/RAG-pipline-Exploration-and-Learning.git
-cd "RAG-pipline-Exploration-and-Learning/phase 2"
+git clone https://github.com/floodmh123/RAG-pipeline-Exploration-and-Learning.git
+cd "RAG-pipeline-Exploration-and-Learning/phase 2"
 
 # install uv if you don't have it: https://docs.astral.sh/uv/getting-started/installation/
 uv sync
