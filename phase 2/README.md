@@ -238,6 +238,43 @@ practice, rather than relying on fusion heuristics alone.
 See `eval/rerank_embedding_results.md`, `eval/rerank_bm25_results.md`, and
 `eval/rerank_rrf_results.md` for the complete per-question reports.
 
+## Reranking k-sweep: the benefit is concentrated at narrow k, and vanishes exactly where it should
+
+Ran all 3 base methods × k=10/15/20 (9 trials), completing the sweep against the k=5
+numbers above:
+
+| k | Embedding | Emb. reranked | BM25 | BM25 reranked | RRF | RRF reranked |
+|---|---|---|---|---|---|---|
+| 5  | 38/57 | **43/57** | 44/57 | 44/57 | 43/57 | **46/57** |
+| 10 | 44/57 | 44/57 | 47/57 | **49/57** | 49/57 | 47/57 |
+| 15 | 47/57 | 46/57 | 48/57 | 49/57 | 51/57 | 50/57 |
+| 20 | 50/57 | 50/57 | 50/57 | 50/57 | 51/57 | 51/57 |
+
+**A mechanically-guaranteed check this data confirms exactly:** at k=20, `candidate_k`
+(also 20) equals the final k, so reranking can only reorder the same 20-chunk set, never
+change *which* chunks are in it — and since the hit-rate check only asks "is the right
+evidence present," not "what rank is it at," the un-reranked and reranked numbers at
+k=20 are **identical in all three cases** (50=50, 50=50, 51=51). This isn't a coincidence
+or a null result; it's the implementation behaving exactly as the algorithm requires,
+and a useful sanity check that nothing is broken.
+
+**Reranking's real benefit is concentrated at narrow k, and actually reverses at k=10-15
+for RRF specifically.** At k=5, reranking helps or ties in every configuration (embedding
++5, BM25 +0, RRF +3) — this is where it matters most, since a narrow cutoff is exactly
+when a bad ordering costs you a hit. But reranking over RRF's candidates is *worse* than
+RRF alone at k=10 (47 vs 49) and k=15 (50 vs 51) — the cross-encoder's own imperfect
+judgment can occasionally *demote* a chunk RRF's fusion had already ranked correctly,
+trading one source of ranking error for a different one. Reranking is not a strict
+upgrade at every k; it's specifically valuable when the first-pass ranking within a
+narrow cutoff is unreliable, and can add noise when the first-pass ranking (at a wider,
+more forgiving cutoff) was already good enough.
+
+**BM25 reranked shows no k=5 benefit (44→44) while embedding and RRF do (+5, +3)** —
+consistent with BM25's own narrow top-5 already being quite reliable when an exact term
+match exists (less "slack" in a narrow cutoff for reranking to recover), versus
+embedding's and RRF's noisier narrow rankings having more room for a content-aware
+reranker to fix.
+
 ## Still to come
 
 - HyDE (Hypothetical Document Embeddings) — building the query-encoding wrapper around
@@ -246,8 +283,6 @@ See `eval/rerank_embedding_results.md`, `eval/rerank_bm25_results.md`, and
   materializes on this document.
 - Full-pipeline (generation + RAG-Triad judging) results for reranking, mirroring the
   BM25 vs. embedding full-pipeline comparison above.
-- A k-sweep for reranking, mirroring the RRF k-sweep above — does reranking's advantage
-  hold, grow, or shrink as `candidate_k` and final `k` both widen?
 - A final comparison write-up once HyDE has also been built and measured against the
   same 57-question set.
 
