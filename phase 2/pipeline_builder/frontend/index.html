@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>RAG Pipeline Builder</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/drawflow@0.0.59/dist/drawflow.min.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f1115; color: #e6e6e6; }
+  #toolbar {
+    display: flex; align-items: center; gap: 12px; padding: 10px 16px;
+    background: #171a21; border-bottom: 1px solid #2a2e37;
+  }
+  #toolbar button, #toolbar select {
+    background: #2a2e37; color: #e6e6e6; border: 1px solid #3a3f4b;
+    border-radius: 6px; padding: 6px 12px; cursor: pointer; font-size: 13px;
+  }
+  #toolbar button:hover { background: #3a3f4b; }
+  #run-btn { background: #3b82f6; border-color: #3b82f6; font-weight: 600; }
+  #run-btn:hover { background: #2563eb; }
+  #run-btn:disabled { background: #555; border-color: #555; cursor: not-allowed; }
+  #status { font-size: 13px; color: #9aa3b2; margin-left: auto; }
+  #main { display: flex; height: calc(100vh - 52px); }
+  #palette {
+    width: 170px; background: #171a21; border-right: 1px solid #2a2e37;
+    padding: 12px; overflow-y: auto;
+  }
+  #palette h3 { font-size: 12px; text-transform: uppercase; color: #8a93a3; margin: 0 0 8px; }
+  .palette-item {
+    padding: 8px 10px; margin-bottom: 6px; border-radius: 6px; cursor: grab;
+    font-size: 13px; border: 1px solid #3a3f4b; user-select: none;
+  }
+  #drawflow { flex: 1; background: #0f1115; background-image: radial-gradient(#2a2e37 1px, transparent 1px); background-size: 16px 16px; }
+  #results-panel {
+    width: 360px; background: #171a21; border-left: 1px solid #2a2e37;
+    padding: 12px; overflow-y: auto; font-size: 13px;
+  }
+  #results-panel h3 { font-size: 13px; margin: 0 0 10px; }
+  .k-result { padding: 8px; margin-bottom: 8px; background: #20242d; border-radius: 6px; }
+  .k-result .score { font-weight: 700; font-size: 16px; }
+  .error-list { color: #f87171; font-size: 12px; }
+  .error-list li { margin-bottom: 4px; }
+
+  /* Node type colors */
+  .drawflow .drawflow-node { background: #20242d; border: 2px solid #3a3f4b; border-radius: 8px; color: #e6e6e6; padding: 10px 14px; min-width: 110px; text-align: center; font-size: 13px; }
+  .drawflow .drawflow-node.selected { border-color: #3b82f6; }
+  .drawflow .drawflow-node.node-query { border-color: #6b7280; }
+  .drawflow .drawflow-node.node-hyde { border-color: #a855f7; }
+  .drawflow .drawflow-node.node-embedding { border-color: #3b82f6; }
+  .drawflow .drawflow-node.node-bm25 { border-color: #f59e0b; }
+  .drawflow .drawflow-node.node-rrf { border-color: #10b981; }
+  .drawflow .drawflow-node.node-rerank { border-color: #ec4899; }
+  .drawflow .drawflow-node.node-generator { border-color: #ef4444; font-weight: 700; }
+  .drawflow .connection .main-path { stroke: #5b6270; stroke-width: 3px; }
+</style>
+</head>
+<body>
+
+<div id="toolbar">
+  <button id="clear-btn">Clear</button>
+  <label style="font-size:13px; display:flex; align-items:center; gap:6px;">
+    Mode:
+    <select id="mode-select">
+      <option value="retrieval_only">Retrieval-only (cheap)</option>
+      <option value="llm_generation">LLM generation (228 calls, costs money)</option>
+    </select>
+  </label>
+  <button id="run-btn">▶ Run (k=5,10,15,20)</button>
+  <span id="status"></span>
+</div>
+
+<div id="main">
+  <div id="palette">
+    <h3>Nodes (drag onto canvas)</h3>
+    <div class="palette-item" style="border-color:#6b7280" data-type="query">Query</div>
+    <div class="palette-item" style="border-color:#a855f7" data-type="hyde">HyDE</div>
+    <div class="palette-item" style="border-color:#3b82f6" data-type="embedding">Embedding Search</div>
+    <div class="palette-item" style="border-color:#f59e0b" data-type="bm25">BM25 Search</div>
+    <div class="palette-item" style="border-color:#10b981" data-type="rrf">RRF</div>
+    <div class="palette-item" style="border-color:#ec4899" data-type="rerank">Rerank</div>
+    <div class="palette-item" style="border-color:#ef4444; font-weight:700" data-type="generator">Generator</div>
+    <h3 style="margin-top:20px">Rules</h3>
+    <ul style="font-size:11px; color:#8a93a3; padding-left:16px; line-height:1.5;">
+      <li>Query: no input</li>
+      <li>HyDE: in = Query</li>
+      <li>Embedding/BM25: in = Query or HyDE</li>
+      <li>Rerank: in = any rank node (1 only)</li>
+      <li>RRF: in = any rank node(s) (1+)</li>
+      <li>Generator: in = any rank node, exactly 1 Generator total</li>
+    </ul>
+  </div>
+
+  <div id="drawflow"></div>
+
+  <div id="results-panel">
+    <h3>Results</h3>
+    <div id="results-content" style="color:#8a93a3;">Build a pipeline and click Run.</div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/drawflow@0.0.59/dist/drawflow.min.js"></script>
+<script>
+const API_BASE = "http://127.0.0.1:8000";
+
+const editor = new Drawflow(document.getElementById("drawflow"));
+editor.reroute = true;
+editor.start();
+
+let nodeCounter = 0;
+
+function nodeHtml(label) {
+  return `<div>${label}</div>`;
+}
+
+// inputs/outputs count per node type, for Drawflow's addNode(name, numIn, numOut, ...)
+const PORTS = {
+  query: [0, 1],
+  hyde: [1, 1],
+  embedding: [1, 1],
+  bm25: [1, 1],
+  rrf: [1, 1],      // Drawflow needs a fixed declared count; we allow extra connections into input_1 manually
+  rerank: [1, 1],
+  generator: [1, 0],
+};
+
+const LABELS = {
+  query: "Query", hyde: "HyDE", embedding: "Embedding Search", bm25: "BM25 Search",
+  rrf: "RRF", rerank: "Rerank", generator: "Generator",
+};
+
+document.querySelectorAll(".palette-item").forEach(item => {
+  item.addEventListener("dragstart", ev => {
+    ev.dataTransfer.setData("node-type", item.dataset.type);
+  });
+  item.setAttribute("draggable", "true");
+});
+
+const canvas = document.getElementById("drawflow");
+canvas.addEventListener("dragover", ev => ev.preventDefault());
+canvas.addEventListener("drop", ev => {
+  ev.preventDefault();
+  const type = ev.dataTransfer.getData("node-type");
+  if (!type) return;
+  const rect = canvas.getBoundingClientRect();
+  const x = ev.clientX - rect.left;
+  const y = ev.clientY - rect.top;
+  addNode(type, x, y);
+});
+
+function addNode(type, x, y) {
+  const [numIn, numOut] = PORTS[type];
+  nodeCounter += 1;
+  editor.addNode(
+    type, numIn, numOut, x, y,
+    `node-${type}`, { type }, nodeHtml(LABELS[type])
+  );
+}
+
+document.getElementById("clear-btn").addEventListener("click", () => {
+  editor.clearModuleSelected();
+});
+
+function exportGraph() {
+  const data = editor.export().drawflow.Home.data;
+  const nodes = [];
+  const edges = [];
+  for (const id in data) {
+    const n = data[id];
+    nodes.push({ id: String(id), type: n.data.type });
+    for (const outKey in n.outputs) {
+      const conns = n.outputs[outKey].connections;
+      conns.forEach(c => {
+        edges.push({ source: String(id), target: String(c.node) });
+      });
+    }
+  }
+  return { nodes, edges };
+}
+
+async function runPipeline() {
+  const statusEl = document.getElementById("status");
+  const runBtn = document.getElementById("run-btn");
+  const resultsEl = document.getElementById("results-content");
+  const mode = document.getElementById("mode-select").value;
+
+  const graph = exportGraph();
+  graph.mode = mode;
+
+  if (graph.nodes.length === 0) {
+    statusEl.textContent = "Build a pipeline first.";
+    return;
+  }
+
+  runBtn.disabled = true;
+  statusEl.textContent = "Validating...";
+
+  try {
+    const valRes = await fetch(`${API_BASE}/validate`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(graph),
+    });
+    const valJson = await valRes.json();
+    if (!valJson.valid) {
+      resultsEl.innerHTML = `<div class="error-list"><b>Invalid graph:</b><ul>${valJson.errors.map(e => `<li>${e}</li>`).join("")}</ul></div>`;
+      statusEl.textContent = "Invalid graph.";
+      runBtn.disabled = false;
+      return;
+    }
+
+    statusEl.textContent = mode === "llm_generation"
+      ? "Running (this calls the real OpenAI API 228 times - may take a while)..."
+      : "Running retrieval across k=5,10,15,20...";
+
+    const runRes = await fetch(`${API_BASE}/run`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(graph),
+    });
+    const runJson = await runRes.json();
+
+    if (runJson.error) {
+      resultsEl.innerHTML = `<div class="error-list"><b>${runJson.error}:</b><ul>${(runJson.details||[]).map(e=>`<li>${e}</li>`).join("")}</ul></div>`;
+      statusEl.textContent = "Error.";
+      runBtn.disabled = false;
+      return;
+    }
+
+    renderResults(runJson.results);
+    statusEl.textContent = "Done.";
+  } catch (err) {
+    statusEl.textContent = "Request failed - is the backend running at " + API_BASE + "?";
+    resultsEl.textContent = String(err);
+  }
+  runBtn.disabled = false;
+}
+
+function renderResults(results) {
+  const el = document.getElementById("results-content");
+  let html = "";
+  for (const k of ["5", "10", "15", "20"]) {
+    const r = results[k];
+    html += `<div class="k-result"><div>k=${k}</div><div class="score">${r.hits}/${r.total}</div></div>`;
+  }
+  el.innerHTML = html;
+}
+
+document.getElementById("run-btn").addEventListener("click", runPipeline);
+</script>
+</body>
+</html>
