@@ -96,3 +96,25 @@ never a strong reason to expect wider k to help here the way it helped RRF.
 
 See `../eval/hyde_results_k10.md`, `_k15.md`, `_k20.md` for the complete per-question
 reports at each k.
+
+## Quantifying the non-determinism: 5 runs at k=5
+
+The single-run numbers above (and everywhere else HyDE appears in this project) are
+each one draw from a distribution, not a verified-stable result. Ran plain HyDE at k=5
+five independent times total (the original committed run plus 4 more):
+
+| Run | Hits |
+|---|---|
+| 1 (committed) | 37/57 |
+| 2 | 36/57 |
+| 3 | 36/57 |
+| 4 | 36/57 |
+| 5 | 33/57 |
+
+**Mean 35.6/57, range 33-37 (a spread of 4 questions, ~7% of the set)** — wider than the
+36-37 spread the first two runs alone suggested. Every one of these 5 runs is below
+embedding-alone's deterministic 38/57, so "HyDE regresses relative to embedding" holds
+up as a robust finding across the full sample, not an artifact of one unlucky run - but
+the exact margin of that regression varies meaningfully (anywhere from -1 to -5 relative
+to embedding's 38), which matters if anyone were deciding whether to ship this
+configuration based on a single measured number.
