@@ -22,8 +22,15 @@ class EmbeddingIndex:
         and returns the top-k chunks (same dicts passed into __init__),
         best first.
         """
-        query_vector = numpy.array(embed_text(query))
+        return self.search_by_vector(numpy.array(embed_text(query)), k)
 
+    def search_by_vector(self, query_vector: numpy.ndarray, k: int = 5) -> list[dict]:
+        """Same ranking as search(), but takes an already-computed query
+        vector instead of embedding a question itself - lets a caller (e.g.
+        Phase 2's HyDE) search these same precomputed chunk vectors with a
+        DIFFERENT vector than this question's own embedding, without
+        duplicating the cosine-similarity logic or re-embedding the corpus.
+        """
         dot_products = self.vectors @ query_vector
         chunk_norms = numpy.linalg.norm(self.vectors, axis=1)
         query_norm = numpy.linalg.norm(query_vector)
