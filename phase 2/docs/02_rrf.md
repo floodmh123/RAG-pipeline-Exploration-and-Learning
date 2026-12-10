@@ -86,7 +86,7 @@ both trap-style closing-status questions, and the exhibit-counting aggregation q
 a real ceiling higher than either method's own 50. RRF reaches 51 of that 54-question
 ceiling: it recovers most, not all, of "whichever method got this one right," since
 fusion math can still push a chunk below the cutoff if the other method's list
-contributes enough unrelated noise. See `05_structural_ceiling.md` for a full treatment
+contributes enough unrelated noise. See [`05_structural_ceiling.md`](05_structural_ceiling.md) for a full treatment
 of this ceiling and the three specific questions that make it up.
 
 **The practical lesson:** RRF's value depends on how wide the final k is *relative to*
@@ -97,7 +97,7 @@ documented above). Once k approaches candidate_k, that penalty disappears and RR
 advantage — capturing whichever method happens to be right on a given question, since
 the two methods fail on different, mostly non-overlapping questions — dominates instead.
 This is also a very concrete argument for a cross-encoder reranker (see
-`03_reranking.md`): a second-stage reranker over a *wide* first-pass candidate pool is
+[`03_reranking.md`](03_reranking.md)): a second-stage reranker over a *wide* first-pass candidate pool is
 exactly the design pattern that lets final k stay small (cheap generation context) while
 still drawing on a wide net upstream, without needing RRF's raw rank-sum math to get the
 combination right.

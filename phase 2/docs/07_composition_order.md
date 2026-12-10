@@ -1,8 +1,8 @@
 # Composition order matters: rerank-then-fuse vs. fuse-then-rerank
 
 One more composition worth isolating directly: instead of fusing embedding and BM25
-first and reranking the fused result (Reranked-RRF, `03_reranking.md`), or fusing RRF
-with Reranked-RRF (Meta-RRF, `04_meta_rrf.md`), what if each method is reranked
+first and reranking the fused result (Reranked-RRF, [`03_reranking.md`](03_reranking.md)), or fusing RRF
+with Reranked-RRF (Meta-RRF, [`04_meta_rrf.md`](04_meta_rrf.md)), what if each method is reranked
 *separately* first, and only *then* fused? `main.py --rrf-rerank` builds exactly this:
 `RRF([RerankedIndex(EmbeddingIndex), RerankedIndex(BM25Index)])`.
 

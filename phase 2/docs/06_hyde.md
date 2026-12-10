@@ -62,7 +62,7 @@ non-determinism finding above shows, [40] is *not* a reliable miss — a differe
 passage on another run recovered it. [31] appears to be the more stubborn case: it stays
 a miss (for both embedding and HyDE) across every run checked so far.
 
-**This also speaks to the question posed in `05_structural_ceiling.md`:** does HyDE's
+**This also speaks to the question posed in [`05_structural_ceiling.md`](05_structural_ceiling.md):** does HyDE's
 genuinely different query vector escape the embedding+BM25 ceiling on [31]/[40], where
 plain embedding ranked the correct chunk 61st and 23rd respectively? **Inconsistently —
 [40] got recovered in one run, [31] did not in any run checked.** Having a structurally
@@ -90,7 +90,7 @@ HyDE's confirmed non-determinism, this specific pattern shouldn't be over-interp
 "HyDE has a sweet spot at k=10" — each of these four numbers is one draw from its own
 distribution, sampled once, not an average over repeated runs. The honest takeaway is
 narrower: widening k does not reliably fix HyDE's regression the way it reliably fixed
-RRF's (`02_rrf.md`) — consistent with the mechanism being about wrong semantic
+RRF's ([`02_rrf.md`](02_rrf.md)) — consistent with the mechanism being about wrong semantic
 *direction* (the anchoring risk), not insufficient candidate-pool width, so there was
 never a strong reason to expect wider k to help here the way it helped RRF.
 

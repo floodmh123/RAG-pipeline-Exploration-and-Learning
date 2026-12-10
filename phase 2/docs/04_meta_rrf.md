@@ -28,10 +28,10 @@ k=5 (10.5% vs 1.8%) — meta-RRF's own answers track the reranked ranking far mo
 than the un-reranked one, even though it's built by fusing both as equal inputs.
 
 **47/57 at k=5 was a new overall best at this point in the project** (later surpassed —
-see `08_hyde_fusion.md`) — beating reranked-RRF's 46/57 by **+1.8%** (1/57). But at every
+see [`08_hyde_fusion.md`](08_hyde_fusion.md)) — beating reranked-RRF's 46/57 by **+1.8%** (1/57). But at every
 wider k, meta-RRF does **not** exceed plain RRF's own ceiling: **-1.8%** at k=10 (48 vs
 49), **-1.8%** at k=15 (50 vs 51), and exactly tied (**+0.0%**) at k=20 (51 vs 51) — the
-same narrow-k-only pattern reranking alone showed (`03_reranking.md`), now one level
+same narrow-k-only pattern reranking alone showed ([`03_reranking.md`](03_reranking.md)), now one level
 further composed.
 
 **The k=20 tie is mechanically guaranteed, not a coincidence, for a reason specific to

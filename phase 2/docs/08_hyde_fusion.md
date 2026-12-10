@@ -17,7 +17,7 @@ HyDE disagrees least with plain Embedding (12.3%) — unsurprising, since `HydeI
 the *exact same* chunk vectors `EmbeddingIndex` does via `search_by_vector()`, just with a
 different query vector; the underlying dense-retrieval mechanics stay close to its own
 "parent" method despite the conceptual change. HyDE disagrees *most* with BM25 (36.8%,
-higher than plain Embedding-vs-BM25's 28.1%, see `02_rrf.md`) — the two most different
+higher than plain Embedding-vs-BM25's 28.1%, see [`02_rrf.md`](02_rrf.md)) — the two most different
 approaches in this project compounding on top of an already-large embedding/BM25 gap.
 
 **`main.py --rrf-hyde` tests whether that maximum disagreement translates into a maximum
@@ -33,7 +33,7 @@ RRF gain** by fusing `HydeIndex` with `BM25Index`:
 **Answer: no, not especially** — at k=5 this ties plain RRF(Embedding, BM25)'s 43/57,
 not an improvement. High disagreement between two methods isn't automatically useful
 material for RRF — some of HyDE's divergence from BM25 is simply HyDE being *confidently
-wrong* (the anchoring risk, `06_hyde.md`), which RRF cannot distinguish from genuine
+wrong* (the anchoring risk, [`06_hyde.md`](06_hyde.md)), which RRF cannot distinguish from genuine
 complementary insight. Disagreement is necessary for fusion to have anything to combine,
 but it isn't sufficient; the disagreement also has to be the useful kind.
 
@@ -74,7 +74,7 @@ hypothetical passage, fed into BM25 instead of embedded).
 **54/57 at k=20 was the best result found in this project at the time** — beating
 every previous k=20 result (plain RRF, Reranked-RRF, Meta-RRF, and `--rrf-rerank` were all
 tied at 51/57). This number is worth being precise about, not just celebrating: it is
-**exactly** the theoretical ceiling identified in `05_structural_ceiling.md` —
+**exactly** the theoretical ceiling identified in [`05_structural_ceiling.md`](05_structural_ceiling.md) —
 embedding-alone and BM25-alone together cover 54 of 57 questions, with [31] and [47]
 permanently outside both methods' reach (one ranks too far down the full corpus to recover
 at any practical `candidate_k`; the other's evidence doesn't exist intact in any single

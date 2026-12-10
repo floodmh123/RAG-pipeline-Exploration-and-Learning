@@ -21,7 +21,7 @@ quite a few individual answers in both directions, not just the ones that net ou
 improvement (see the CEO-question trace below for one specific case it fixed).
 
 Reranking over RRF's output was the best k=5 result found at this point in the project
-(later surpassed — see `08_hyde_fusion.md`).
+(later surpassed — see [`08_hyde_fusion.md`](08_hyde_fusion.md)).
 
 **A complete illustrative arc, traced through one question** (`[10]`, "Who is Ensign's
 CEO?") **that demonstrates exactly why reranking over a fused candidate pool works
@@ -33,14 +33,14 @@ better than any single piece alone:**
 2. **RRF (fusing BM25 + embedding)** then *broke* this exact case — embedding never
    surfaced the chunk in its own top-20 at all, so RRF's fused score for it was lower
    than two other, mediocre-but-both-methods-touched chunks that happened to accumulate
-   more combined rank-based score (the mechanism diagnosed in `02_rrf.md`). Miss at k=5.
+   more combined rank-based score (the mechanism diagnosed in [`02_rrf.md`](02_rrf.md)). Miss at k=5.
 3. **Reranking over RRF's candidate pool** fixed it again — the correct chunk was still
    sitting somewhere in RRF's wider candidate set (just not its fused top-5), and the
    cross-encoder, reading the actual query and chunk content together rather than
    combining opaque rank numbers, correctly re-promoted it back to the top. Hit at k=5.
 
 The lesson: RRF's rank-based fusion can discard a strong, correct signal in favor of
-weak cross-method agreement (as documented in `02_rrf.md`) — but that discarded chunk
+weak cross-method agreement (as documented in [`02_rrf.md`](02_rrf.md)) — but that discarded chunk
 isn't lost, only buried. A reranker that reads actual content instead of blending rank
 numbers can recover exactly this kind of loss, which is precisely why "wide recall
 pool + a precise reranking step" is the standard two-stage retrieval pattern in
