@@ -8,11 +8,14 @@ Usage:
     uv run python main.py --embedding [--k N]
     uv run python main.py --bm25 [--k N]
     uv run python main.py --rrf [--k N]
+    uv run python main.py --rerank --base {embedding,bm25,rrf} [--k N]
 
 --k sets how many chunks are returned per question (default 5). Output
 files are suffixed with the k value when it's non-default (e.g.
 bm25_search_results_k10.md), so a k-sweep doesn't overwrite the k=5
-baseline reports.
+baseline reports. --rerank always reranks over a candidate_k=20 pool from
+--base, regardless of --k; --k only controls the final cutoff kept after
+reranking.
 """
 
 import argparse
@@ -32,7 +35,16 @@ from chunking import chunk_pdf
 from embedding_search import EmbeddingIndex
 from bm25_search import BM25Index
 from rrf import RRFIndex
+from rerank import RerankedIndex
 from report import generate_report
+
+
+def _build_base_index(name: str, chunks: list[dict]):
+    if name == "embedding":
+        return EmbeddingIndex(chunks)
+    if name == "bm25":
+        return BM25Index(chunks)
+    return RRFIndex([EmbeddingIndex(chunks), BM25Index(chunks)])
 
 
 def main() -> None:
@@ -41,6 +53,8 @@ def main() -> None:
     group.add_argument("--embedding", action="store_true", help="Embedding-only (dense) retrieval")
     group.add_argument("--bm25", action="store_true", help="BM25-only (sparse) retrieval")
     group.add_argument("--rrf", action="store_true", help="Hybrid: BM25 + embedding fused via Reciprocal Rank Fusion")
+    group.add_argument("--rerank", action="store_true", help="Cross-encoder reranking over --base's candidate pool")
+    parser.add_argument("--base", choices=["embedding", "bm25", "rrf"], default="rrf", help="First-pass retriever for --rerank (default rrf)")
     parser.add_argument("--k", type=int, default=5, help="Chunks returned per question (default 5)")
     args = parser.parse_args()
 
@@ -58,10 +72,14 @@ def main() -> None:
         index = BM25Index(chunks)
         name = "BM25-only"
         output_path = PHASE2 / "eval" / f"bm25_search_results{suffix}.md"
-    else:
+    elif args.rrf:
         index = RRFIndex([EmbeddingIndex(chunks), BM25Index(chunks)])
         name = "RRF (BM25 + Embedding)"
         output_path = PHASE2 / "eval" / f"rrf_search_results{suffix}.md"
+    else:
+        index = RerankedIndex(_build_base_index(args.base, chunks))
+        name = f"Reranked ({args.base} first-pass)"
+        output_path = PHASE2 / "eval" / f"rerank_{args.base}_results{suffix}.md"
 
     generate_report(index, name, output_path, k=args.k)
 

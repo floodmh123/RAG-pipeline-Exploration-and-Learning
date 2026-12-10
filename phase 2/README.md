@@ -1,8 +1,8 @@
 # Phase 2 — Sparse Retrieval, Generation, and LLM-as-Judge (Work in Progress)
 
-**This phase is not finished.** BM25/hybrid retrieval is built and verified; HyDE and
-cross-encoder reranking (the other two candidate directions identified at the end of
-Phase 1) are not yet started. This README will be updated as those are added.
+**This phase is not finished.** BM25, RRF hybrid fusion, and cross-encoder reranking are
+built and verified; HyDE (the remaining candidate direction identified at the end of
+Phase 1) is not yet started. This README will be updated as that's added.
 
 ## Structure: what's shared from Phase 1, what's new here
 
@@ -38,9 +38,16 @@ Everything else here is new:
 4. **LLM-as-Judge** (`eval/judge.py`, `eval/full_report.py`) — the RAG Triad (Context
    Relevance, Groundedness, Answer Relevance), carried over from Phase 1 where it was
    first built and verified, now re-run against the expanded 57-question set.
-5. **Unified CLI** (`main.py`) — `--embedding` / `--bm25` / `--rrf` select which
-   retrieval mode runs the golden-set eval, replacing three separate single-purpose
-   scripts with one entry point.
+5. **Cross-encoder reranking** (`retrieval/rerank.py`) — `RerankedIndex`, a second
+   stage wrapping *any* existing index (embedding, BM25, or RRF — anything exposing
+   `.search(query, k)`). Pulls a wide `candidate_k=20` pool from whatever it wraps, then
+   rescales with a real cross-encoder (`cross-encoder/ms-marco-MiniLM-L-6-v2` via
+   `sentence-transformers`, which reads the query and each candidate chunk *jointly* in
+   one forward pass, unlike the bi-encoder in `EmbeddingIndex` which never lets the two
+   sides interact while being encoded) before returning the narrower final top-k.
+6. **Unified CLI** (`main.py`) — `--embedding` / `--bm25` / `--rrf` / `--rerank --base
+   {embedding,bm25,rrf}` select which retrieval mode runs the golden-set eval, replacing
+   separate single-purpose scripts with one entry point.
 
 ## Findings so far: BM25 vs. embedding-only, on the expanded 57-question set
 
@@ -181,10 +188,55 @@ documented in the section above). Once k approaches candidate_k, that penalty
 disappears and RRF's real advantage — capturing whichever method happens to be right
 on a given question, since the two methods fail on different, mostly non-overlapping
 questions — dominates instead. This is also a very concrete argument for a cross-encoder
-reranker as the next step (see "Still to come" below): a second-stage reranker over a
-*wide* first-pass candidate pool is exactly the design pattern that would let final k
-stay small (cheap generation context) while still drawing on a wide net upstream,
-without needing RRF's raw rank-sum math to get the combination right.
+reranker (see the next section): a second-stage reranker over a *wide* first-pass
+candidate pool is exactly the design pattern that lets final k stay small (cheap
+generation context) while still drawing on a wide net upstream, without needing RRF's
+raw rank-sum math to get the combination right.
+
+## Cross-encoder reranking: the best k=5 result of any configuration tested
+
+`RerankedIndex` wraps a first-pass retriever, pulls its own `candidate_k=20`, and
+rescales with a real cross-encoder. Tested over all three existing first-pass methods,
+at k=5:
+
+| Configuration | Hits |
+|---|---|
+| Embedding-only (no rerank) | 38/57 |
+| BM25-only (no rerank) | 44/57 |
+| RRF (no rerank) | 43/57 |
+| Reranked, embedding first-pass | 43/57 |
+| Reranked, BM25 first-pass | 44/57 |
+| **Reranked, RRF first-pass** | **46/57** |
+
+Reranking over RRF's output is the best k=5 result found anywhere in this project so
+far — beating every single-stage method and every un-reranked configuration.
+
+**A complete illustrative arc, traced through one question** (`[10]`, "Who is Ensign's
+CEO?") **that demonstrates exactly why reranking over a fused candidate pool works
+better than any single piece alone:**
+
+1. **BM25 alone** ranked the correct chunk **#1 of 20** — "Chief Executive Officer" is
+   an exact, high-value literal term overlap, precisely what BM25 is built to catch.
+   Hit at k=5.
+2. **RRF (fusing BM25 + embedding)** then *broke* this exact case — embedding never
+   surfaced the chunk in its own top-20 at all, so RRF's fused score for it was lower
+   than two other, mediocre-but-both-methods-touched chunks that happened to accumulate
+   more combined rank-based score (the mechanism diagnosed in the RRF section above).
+   Miss at k=5.
+3. **Reranking over RRF's candidate pool** fixed it again — the correct chunk was still
+   sitting somewhere in RRF's wider candidate set (just not its fused top-5), and the
+   cross-encoder, reading the actual query and chunk content together rather than
+   combining opaque rank numbers, correctly re-promoted it back to the top. Hit at k=5.
+
+The lesson: RRF's rank-based fusion can discard a strong, correct signal in favor of
+weak cross-method agreement (as documented above) — but that discarded chunk isn't
+lost, only buried. A reranker that reads actual content instead of blending rank
+numbers can recover exactly this kind of loss, which is precisely why "wide recall
+pool + a precise reranking step" is the standard two-stage retrieval pattern in
+practice, rather than relying on fusion heuristics alone.
+
+See `eval/rerank_embedding_results.md`, `eval/rerank_bm25_results.md`, and
+`eval/rerank_rrf_results.md` for the complete per-question reports.
 
 ## Still to come
 
@@ -192,12 +244,12 @@ without needing RRF's raw rank-sum math to get the combination right.
   `EmbeddingIndex` discussed at the end of Phase 1, and testing empirically whether its
   theorized risk (anchoring trap questions to the LLM's wrong zero-shot prior) actually
   materializes on this document.
-- Cross-encoder reranking — a second-stage reranker over a widened first-pass candidate
-  pool, and the diagnostic question from Phase 1's README: for each remaining miss, is
-  the correct chunk present-but-low-ranked (rerank could fix it), or absent from the
-  candidate pool entirely (rerank cannot)?
-- A final comparison write-up once all three directions have been built and measured
-  against the same 57-question set.
+- Full-pipeline (generation + RAG-Triad judging) results for reranking, mirroring the
+  BM25 vs. embedding full-pipeline comparison above.
+- A k-sweep for reranking, mirroring the RRF k-sweep above — does reranking's advantage
+  hold, grow, or shrink as `candidate_k` and final `k` both widen?
+- A final comparison write-up once HyDE has also been built and measured against the
+  same 57-question set.
 
 ## Running it
 
@@ -225,14 +277,29 @@ uv run python main.py --bm25
 
 Expected output: `Saved to .../phase 2/eval/bm25_search_results.md. 44/57 hits.` — and
 that file's content should be identical to the one already committed in this repo.
-(`main.py --embedding` and `main.py --rrf` work the same way, with the same zero-API-cost
-property, reproducing 38/57 and 43/57 respectively.)
 
-### Running the rest of Phase 2 (costs real API calls)
+**Correction to an earlier version of this section:** `main.py --embedding` and
+`main.py --rrf` do **not** share this zero-cost property — both construct an
+`EmbeddingIndex`, which makes a real, billed OpenAI embeddings call for every chunk and
+every query. Only `--bm25` is genuinely free of any API dependency.
+
+`main.py --rerank --base bm25` **is** also zero-OpenAI-cost (same reasoning: `BM25Index`
+needs no API key, and `RerankedIndex` runs the cross-encoder entirely locally via
+`sentence-transformers`) — but it does need a one-time download of the
+`cross-encoder/ms-marco-MiniLM-L-6-v2` model weights from Hugging Face Hub on first run
+(a few hundred MB, cached locally afterward, no account or token required for this
+particular public model).
+
+```bash
+uv run python main.py --rerank --base bm25   # also $0 in OpenAI calls, needs no key
+```
+
+### Running the rest of Phase 2 (costs real OpenAI API calls)
 
 ```bash
 # with a real OPENAI_API_KEY in .env this time:
-uv run python eval/run_full_eval.py   # BM25 + generation + RAG-Triad judging, 4 LLM calls/question (228 total)
+uv run python main.py --embedding            # or --rrf, or --rerank --base embedding/rrf
+uv run python eval/run_full_eval.py          # BM25 + generation + RAG-Triad judging, 4 LLM calls/question (228 total)
 ```
 
 For the embedding-only baseline's own commands, see `../phase 1/README.md`.
