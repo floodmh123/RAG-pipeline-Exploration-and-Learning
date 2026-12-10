@@ -21,9 +21,12 @@ At k=5 (the narrowest, cheapest context to hand a generator):
 | 9 | Embedding-only | 38/57 |
 | 10 | HyDE-only | 37/57 |
 
-At k=20 (the widest tested context): the 4-way fusion reaches **54/57 — the exact
-theoretical ceiling** of what embedding+BM25's own candidate pools can support
-([`docs/05`](05_structural_ceiling.md)); every other technique tops out at 51/57.
+At k=20 (the widest tested context): the 4-way fusion reaches **54/57 in 2 of 3
+independent runs — the exact theoretical ceiling** of what embedding+BM25's own
+candidate pools can support ([`docs/05`](05_structural_ceiling.md)); the third run
+undershot to 52/57, since the fusion includes HyDE's non-determinism (see
+[`docs/08`](08_hyde_fusion.md)). Every other (deterministic) technique tops out at
+51/57.
 
 ## Five lessons that generalize beyond this specific document
 
@@ -80,10 +83,11 @@ needs to be measured end to end, not inferred from a retrieval-only benchmark
 - **For the cheapest, narrowest context (k=5):** RRF(Embedding, BM25-HyDE) — the best
   result found, though under-investigated; worth a deeper trace before trusting it in
   production.
-- **For the widest, most complete recall (k=20):** the 4-way fusion — it provably
-  reaches the maximum achievable from this document's chunking, at the cost of 2 extra
-  LLM calls per query (both hypothetical-answer generations) and accepting that part of
-  its result is non-deterministic.
+- **For the widest, most complete recall (k=20):** the 4-way fusion — it reaches the
+  maximum achievable from this document's chunking in most (2 of 3 measured) runs, at
+  the cost of 2 extra LLM calls per query (both hypothetical-answer generations) and
+  accepting that part of its result is non-deterministic, occasionally undershooting by
+  a couple of questions.
 - **If only one technique, keep it simple:** BM25 alone remains a strong, deterministic,
   zero-API-cost baseline that beats embedding-only outright and is never far behind the
   more elaborate fusions.

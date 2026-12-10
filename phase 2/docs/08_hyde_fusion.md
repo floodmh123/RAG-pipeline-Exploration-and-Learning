@@ -87,6 +87,28 @@ claim than any single pairwise fusion had achieved on its own. [40] remains a mi
 specific run, consistent with HyDE's documented non-determinism — it's the one member of
 the hard core that has been recovered before, on a different sampled hypothetical answer.
 
+**Is "exactly 54/57" a stable result, or one lucky run?** Re-ran this exact configuration
+(k=20) two more times independently:
+
+| Run | Hits | Questions lost vs. the 54-hit runs |
+|---|---|---|
+| Original | 54/57 | — |
+| Rerun 1 | 54/57 | — |
+| Rerun 2 | 52/57 | [46], [54] |
+
+**2 of 3 independent runs hit the ceiling exactly; one undershot by 2.** The two
+questions that dropped out in the weaker run were [46] (an aggregation question — "how
+many named individuals are quoted, and who are they?") and [54] (a multi-hop question —
+"is Ensign entering a brand-new market, or deepening an existing presence?"). Neither
+question is in the permanent hard core ([31]/[40]/[47]) — both are recoverable in
+principle, and were recovered in 2 of the 3 runs — but their recovery depends on this
+run's two HyDE-generated hypothetical answers (`HydeIndex` and `BM25HydeIndex` each
+generate independently) landing favorably for these specific questions. **The honest
+version of the earlier headline claim: saturating the structural ceiling is the typical,
+most-likely outcome of this configuration, not a guaranteed one** — consistent with
+every other HyDE-involving number in this project, and the same caveat
+[`06_hyde.md`](06_hyde.md) already applies to HyDE used alone.
+
 See `../eval/rrf_hyde_results.md`, `../eval/rrf_emb_bm25hyde_results.md`, and
 `../eval/rrf_all_four_results.md` (plus their `_k10`/`_k15`/`_k20` variants where
 available) for the complete per-question reports.

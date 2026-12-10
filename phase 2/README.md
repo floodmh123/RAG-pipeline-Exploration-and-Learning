@@ -3,8 +3,10 @@
 **This phase is not finished**, though all three candidate directions identified at the
 end of Phase 1 (BM25, HyDE, cross-encoder reranking) are now built and measured, plus
 several fusion variants tried along the way (meta-RRF, rerank-then-fuse, and a 4-way
-fusion of embedding/BM25/HyDE/BM25-HyDE that reached **54/57 at k=20 — exactly matching
-the theoretical embedding+BM25 ceiling**, and a separate pairing — RRF(Embedding,
+fusion of embedding/BM25/HyDE/BM25-HyDE that reached **54/57 at k=20 in 2 of 3 runs —
+exactly matching the theoretical embedding+BM25 ceiling** (the typical, not guaranteed,
+outcome — see [`docs/08_hyde_fusion.md`](docs/08_hyde_fusion.md)), and a separate
+pairing — RRF(Embedding,
 BM25-HyDE) — that reached **48/57 at k=5, the current best at that k**). Full-pipeline
 (generation + judging) results are in for embedding, BM25, reranked-RRF, and meta-RRF.
 **Start with [`docs/10_conclusion.md`](docs/10_conclusion.md)** for the full
@@ -107,7 +109,7 @@ a worked example.
 | 5 | [`docs/05_structural_ceiling.md`](docs/05_structural_ceiling.md) | RRF/rerank/meta can never recover a chunk neither first-pass method finds. The exact 3-question ceiling, traced to 3 different root causes. |
 | 6 | [`docs/06_hyde.md`](docs/06_hyde.md) | HyDE regresses (37/57, worst single method) — the anchoring risk confirmed directly, plus a new finding: HyDE's result is itself non-deterministic (5 runs: mean 35.6/57, range 33-37 — always below embedding's deterministic 38, but the margin varies). Its own k-sweep (37/45/45/49) doesn't reliably close the gap the way widening k did for RRF. |
 | 7 | [`docs/07_composition_order.md`](docs/07_composition_order.md) | Rerank-then-fuse vs. fuse-then-rerank: order matters, especially at k=5 (44 vs 46-47). |
-| 8 | [`docs/08_hyde_fusion.md`](docs/08_hyde_fusion.md) | Does max disagreement help fusion? Not automatically. A 4-way fusion saturates the structural ceiling exactly (54/57 at k=20); a different pairing (Embedding + BM25-HyDE) reaches 48/57 at k=5, the current best. |
+| 8 | [`docs/08_hyde_fusion.md`](docs/08_hyde_fusion.md) | Does max disagreement help fusion? Not automatically. A 4-way fusion saturates the structural ceiling exactly in 2 of 3 runs (54/57 at k=20, one run undershot to 52) — the typical, not guaranteed, outcome; a different pairing (Embedding + BM25-HyDE) reaches 48/57 at k=5, the current best. |
 | 9 | [`docs/09_full_pipeline_reranking_meta.md`](docs/09_full_pipeline_reranking_meta.md) | Full-pipeline results for Reranked-RRF and Meta-RRF. Reranked-RRF has the best Context Relevance + perfect Groundedness of any method. Meta-RRF's retrieval is nearly as good but Groundedness drops — refines an earlier Phase 1 claim: an "I don't know" is only grounded when the excerpts genuinely lack the info. |
 | 10 | [`docs/10_conclusion.md`](docs/10_conclusion.md) | **Start here.** The full ranked results table and 5 lessons that generalize beyond this specific document, pulled together across all 9 experiments above. |
 
