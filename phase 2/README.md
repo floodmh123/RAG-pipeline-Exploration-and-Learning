@@ -112,10 +112,36 @@ for the complete per-question reports.
 
 ## Running it
 
+### Reproducing the BM25-only result (44/57) from scratch
+
+This is fully reproducible with **zero real OpenAI API calls** — the chunked document
+(`phase 1/data/processed/ensg_chunks.json`) is committed to the repo, so `chunk_pdf()`
+hits that cache instead of re-segmenting the PDF with an LLM, and `BM25Index` itself is
+pure local keyword scoring (`rank_bm25`), with no embedding or generation calls anywhere
+in the path. A placeholder key is enough — it's only required because `chunking.py`
+imports the `openai` SDK at module load time, which needs *some* string present to
+construct its client, even though that client is never actually called for this path.
+
 ```bash
-cd "phase 2"
+git clone https://github.com/floodmh123/RAG-pipline-Exploration-and-Learning.git
+cd "RAG-pipline-Exploration-and-Learning/phase 2"
+
+# install uv if you don't have it: https://docs.astral.sh/uv/getting-started/installation/
 uv sync
-# .env needs OPENAI_API_KEY=sk-... (copy from phase 1/.env, or create your own)
-uv run python eval/run_bm25_eval.py      # retrieval-only, cheap
-uv run python eval/run_full_eval.py      # + generation + RAG-Triad judging, 4 LLM calls/question
+
+echo "OPENAI_API_KEY=sk-placeholder" > .env   # no real key needed for this command
+
+uv run python eval/run_bm25_eval.py
 ```
+
+Expected output: `Saved to .../phase 2/eval/bm25_search_results.md. 44/57 hits.` — and
+that file's content should be identical to the one already committed in this repo.
+
+### Running the rest of Phase 2 (costs real API calls)
+
+```bash
+# with a real OPENAI_API_KEY in .env this time:
+uv run python eval/run_full_eval.py   # BM25 + generation + RAG-Triad judging, 4 LLM calls/question (228 total)
+```
+
+For the embedding-only baseline's own commands, see `../phase 1/README.md`.
