@@ -7,9 +7,9 @@ fusion of embedding/BM25/HyDE/BM25-HyDE that reached **54/57 at k=20 — exactly
 the theoretical embedding+BM25 ceiling**, and a separate pairing — RRF(Embedding,
 BM25-HyDE) — that reached **48/57 at k=5, the current best at that k**). Remaining:
 full-pipeline (generation + judging) results for reranking and meta-RRF, a k-sweep for
-HyDE itself, and a final cross-technique write-up. See `docs/` for the detailed findings
-(one file per experiment) — this README covers structure, shared mechanics, and how to
-run things.
+HyDE itself, and a final cross-technique write-up. See [`docs/`](docs/) for the detailed
+findings (one file per experiment) — this README covers structure, shared mechanics, and
+how to run things.
 
 ## Structure: what's shared from Phase 1, what's new here
 
@@ -37,7 +37,8 @@ Everything else here is new:
    edges, since this document is full of numeric tokens like "$600" and "78.7%" that a
    naive tokenizer would mangle).
 2. **RRF fusion** (`retrieval/rrf.py`) — `reciprocal_rank_fusion()` and `RRFIndex`,
-   combining rankings from any number of underlying indices into one. See `docs/02_rrf.md`.
+   combining rankings from any number of underlying indices into one. See
+   [`docs/02_rrf.md`](docs/02_rrf.md).
 3. **Generation** (`generation/generate.py`) — given a question and retrieved chunks,
    produces a final answer using only that context, with citations, and an explicit
    instruction to decline rather than guess when the context is insufficient.
@@ -51,13 +52,13 @@ Everything else here is new:
    `sentence-transformers`, which reads the query and each candidate chunk *jointly* in
    one forward pass, unlike the bi-encoder in `EmbeddingIndex` which never lets the two
    sides interact while being encoded) before returning the narrower final top-k. See
-   `docs/03_reranking.md`.
+   [`docs/03_reranking.md`](docs/03_reranking.md).
 6. **HyDE** (`retrieval/hyde.py`) — `HydeIndex`, which embeds an LLM-generated
    *hypothetical answer* instead of the real question, then searches `EmbeddingIndex`'s
    existing chunk vectors with it via `search_by_vector()` (added to Phase 1's
    `EmbeddingIndex` specifically to support this reuse). `BM25HydeIndex` (same file)
-   applies the same idea to sparse retrieval instead. See `docs/06_hyde.md` and
-   `docs/08_hyde_fusion.md`.
+   applies the same idea to sparse retrieval instead. See
+   [`docs/06_hyde.md`](docs/06_hyde.md) and [`docs/08_hyde_fusion.md`](docs/08_hyde_fusion.md).
 7. **Unified CLI** (`main.py`) — `--embedding` / `--bm25` / `--rrf` / `--rerank --base
    {embedding,bm25,rrf}` / `--meta` / `--hyde` / `--rrf-rerank` / `--rrf-hyde` /
    `--rrf-all-four` select which retrieval mode runs the golden-set eval, replacing
@@ -65,11 +66,11 @@ Everything else here is new:
    returned (default 5); run `uv run python main.py --help` for the full list.
 8. **Pipeline Builder** (`pipeline_builder/`) — a visual, drag-and-drop composer for
    building and running these same retrieval configurations without writing CLI flags.
-   See `PIPELINE_BUILDER.md`.
+   See [`PIPELINE_BUILDER.md`](PIPELINE_BUILDER.md).
 
 ## How `k` and `candidate_k` actually interact
 
-Every table in `docs/` reports results at a given `k` (5, 10, 15, or 20) — but `k`
+Every table in [`docs/`](docs/) reports results at a given `k` (5, 10, 15, or 20) — but `k`
 doesn't mean the same thing for every configuration, and this is worth being precise
 about before reading any of the numbers:
 
@@ -87,33 +88,35 @@ about before reading any of the numbers:
 separate `candidate_k=20` values** — `RerankedIndex`'s own `candidate_k` and
 `RRFIndex`'s own `candidate_k` happen to share a default, but are independent
 parameters. This distinction matters directly for interpreting k=20 rows throughout
-`docs/`: at k=20, a wrapping index's requested pool size *equals* its final cutoff,
-which is exactly why reranking (or a second RRF pass) can only reorder — never change
-the membership of — the returned set at that specific k. See `docs/03_reranking.md`'s
-mechanically-guaranteed k=20 check for a worked example.
+[`docs/`](docs/): at k=20, a wrapping index's requested pool size *equals* its final
+cutoff, which is exactly why reranking (or a second RRF pass) can only reorder — never
+change the membership of — the returned set at that specific k. See
+[`docs/03_reranking.md`](docs/03_reranking.md)'s mechanically-guaranteed k=20 check for
+a worked example.
 
-## Findings (see `docs/` for full detail)
+## Findings (see [`docs/`](docs/) for full detail)
 
 | # | File | Summary |
 |---|---|---|
-| 1 | `docs/01_bm25_vs_embedding.md` | BM25 beats embedding-only (44 vs 38/57); false-premise questions are embedding's specific blind spot. Full-pipeline: BM25 improves all 3 RAG-Triad dimensions. |
-| 2 | `docs/02_rrf.md` | RRF *loses* to BM25-alone at k=5 (43 vs 44) — diagnosed mechanism — but reverses and wins at k≥10. |
-| 3 | `docs/03_reranking.md` | Reranking over RRF's pool: 46/57 at k=5 (best at the time). Benefit is narrow-k-specific; vanishes exactly at k=candidate_k. |
-| 4 | `docs/04_meta_rrf.md` | Fusing RRF with Reranked-RRF: 47/57 at k=5 (best at the time), ties RRF's own ceiling at wider k. |
-| 5 | `docs/05_structural_ceiling.md` | RRF/rerank/meta can never recover a chunk neither first-pass method finds. The exact 3-question ceiling, traced to 3 different root causes. |
-| 6 | `docs/06_hyde.md` | HyDE regresses (37/57, worst single method) — the anchoring risk confirmed directly, plus a new finding: HyDE's result is itself non-deterministic. Its own k-sweep (37/45/45/49) doesn't reliably close the gap the way widening k did for RRF. |
-| 7 | `docs/07_composition_order.md` | Rerank-then-fuse vs. fuse-then-rerank: order matters, especially at k=5 (44 vs 46-47). |
-| 8 | `docs/08_hyde_fusion.md` | Does max disagreement help fusion? Not automatically. A 4-way fusion saturates the structural ceiling exactly (54/57 at k=20); a different pairing (Embedding + BM25-HyDE) reaches 48/57 at k=5, the current best. |
+| 1 | [`docs/01_bm25_vs_embedding.md`](docs/01_bm25_vs_embedding.md) | BM25 beats embedding-only (44 vs 38/57); false-premise questions are embedding's specific blind spot. Full-pipeline: BM25 improves all 3 RAG-Triad dimensions. |
+| 2 | [`docs/02_rrf.md`](docs/02_rrf.md) | RRF *loses* to BM25-alone at k=5 (43 vs 44) — diagnosed mechanism — but reverses and wins at k≥10. |
+| 3 | [`docs/03_reranking.md`](docs/03_reranking.md) | Reranking over RRF's pool: 46/57 at k=5 (best at the time). Benefit is narrow-k-specific; vanishes exactly at k=candidate_k. |
+| 4 | [`docs/04_meta_rrf.md`](docs/04_meta_rrf.md) | Fusing RRF with Reranked-RRF: 47/57 at k=5 (best at the time), ties RRF's own ceiling at wider k. |
+| 5 | [`docs/05_structural_ceiling.md`](docs/05_structural_ceiling.md) | RRF/rerank/meta can never recover a chunk neither first-pass method finds. The exact 3-question ceiling, traced to 3 different root causes. |
+| 6 | [`docs/06_hyde.md`](docs/06_hyde.md) | HyDE regresses (37/57, worst single method) — the anchoring risk confirmed directly, plus a new finding: HyDE's result is itself non-deterministic. Its own k-sweep (37/45/45/49) doesn't reliably close the gap the way widening k did for RRF. |
+| 7 | [`docs/07_composition_order.md`](docs/07_composition_order.md) | Rerank-then-fuse vs. fuse-then-rerank: order matters, especially at k=5 (44 vs 46-47). |
+| 8 | [`docs/08_hyde_fusion.md`](docs/08_hyde_fusion.md) | Does max disagreement help fusion? Not automatically. A 4-way fusion saturates the structural ceiling exactly (54/57 at k=20); a different pairing (Embedding + BM25-HyDE) reaches 48/57 at k=5, the current best. |
 
 ## Still to come
 
 - Full-pipeline (generation + RAG-Triad judging) results for reranking and meta-RRF,
-  mirroring `docs/01_bm25_vs_embedding.md`'s BM25 vs. embedding comparison.
+  mirroring [`docs/01_bm25_vs_embedding.md`](docs/01_bm25_vs_embedding.md)'s BM25 vs.
+  embedding comparison.
 - A full mechanism trace and k-sweep for the newly-found RRF(Embedding, BM25-HyDE)
   pairing (48/57 at k=5) — found late, not yet investigated as deeply as the others.
 - Accounting properly for HyDE's non-determinism: every HyDE-involving number in
-  `docs/` is one draw from a distribution, not a verified-stable result; multiple runs
-  per configuration would give a real range instead of a point estimate.
+  [`docs/`](docs/) is one draw from a distribution, not a verified-stable result;
+  multiple runs per configuration would give a real range instead of a point estimate.
 - A final cross-technique write-up once the above are in.
 
 ## Running it
@@ -166,4 +169,5 @@ uv run python main.py --embedding            # or --rrf, --meta, --hyde, --rrf-r
 uv run python eval/run_full_eval.py --bm25   # retrieval + generation + RAG-Triad judging, 4 LLM calls/question (228 total)
 ```
 
-For the embedding-only baseline's own commands, see `../phase 1/README.md`.
+For the embedding-only baseline's own commands, see
+[`../phase 1/README.md`](../phase%201/README.md).
