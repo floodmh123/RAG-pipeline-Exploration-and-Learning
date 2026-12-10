@@ -5,6 +5,11 @@ Each phase adds one real technique, motivated by a concrete, measured failure of
 previous phase — not by assumption. See each phase's own README for what it covers and
 what it found.
 
+**[Live eval results](https://floodmh123.github.io/RAG-pipline-Exploration-and-Learning/)**
+— a static page with the ranked k=5 bar chart, the k=20 structural-ceiling result, and
+the full-pipeline judge table. (Static only — it has no backend and makes no API calls;
+see [`docs/index.html`](./docs/index.html).)
+
 ## Phases
 
 - [`phase 1/`](./phase%201) — Embedding-only (dense) retrieval. Baseline pipeline:
