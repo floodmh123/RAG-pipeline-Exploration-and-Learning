@@ -73,3 +73,26 @@ it only does so unreliably, question-by-question, rather than as a dependable fi
 See `../eval/hyde_results.md` for the complete per-question report (reflecting whichever
 run is currently committed — rerun `main.py --hyde` yourself to see this non-determinism
 firsthand; don't expect to reproduce these exact numbers).
+
+## HyDE's own k-sweep
+
+| k | Embedding | HyDE |
+|---|---|---|
+| 5  | 38/57 | 37/57 |
+| 10 | 44/57 | **45/57** |
+| 15 | 47/57 | 45/57 |
+| 20 | 50/57 | 49/57 |
+
+HyDE trails embedding-alone at k=5, k=15, and k=20, but *beats* it at k=10 (45 vs 44) —
+a non-monotonic pattern, unlike every other technique's k-sweep in this project (RRF,
+reranking, and the fusion variants all show a clean, consistent trend across k). Given
+HyDE's confirmed non-determinism, this specific pattern shouldn't be over-interpreted as
+"HyDE has a sweet spot at k=10" — each of these four numbers is one draw from its own
+distribution, sampled once, not an average over repeated runs. The honest takeaway is
+narrower: widening k does not reliably fix HyDE's regression the way it reliably fixed
+RRF's (`02_rrf.md`) — consistent with the mechanism being about wrong semantic
+*direction* (the anchoring risk), not insufficient candidate-pool width, so there was
+never a strong reason to expect wider k to help here the way it helped RRF.
+
+See `../eval/hyde_results_k10.md`, `_k15.md`, `_k20.md` for the complete per-question
+reports at each k.

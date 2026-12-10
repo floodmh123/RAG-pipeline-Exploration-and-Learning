@@ -101,7 +101,7 @@ mechanically-guaranteed k=20 check for a worked example.
 | 3 | `docs/03_reranking.md` | Reranking over RRF's pool: 46/57 at k=5 (best at the time). Benefit is narrow-k-specific; vanishes exactly at k=candidate_k. |
 | 4 | `docs/04_meta_rrf.md` | Fusing RRF with Reranked-RRF: 47/57 at k=5 (best at the time), ties RRF's own ceiling at wider k. |
 | 5 | `docs/05_structural_ceiling.md` | RRF/rerank/meta can never recover a chunk neither first-pass method finds. The exact 3-question ceiling, traced to 3 different root causes. |
-| 6 | `docs/06_hyde.md` | HyDE regresses (37/57, worst single method) — the anchoring risk confirmed directly, plus a new finding: HyDE's result is itself non-deterministic. |
+| 6 | `docs/06_hyde.md` | HyDE regresses (37/57, worst single method) — the anchoring risk confirmed directly, plus a new finding: HyDE's result is itself non-deterministic. Its own k-sweep (37/45/45/49) doesn't reliably close the gap the way widening k did for RRF. |
 | 7 | `docs/07_composition_order.md` | Rerank-then-fuse vs. fuse-then-rerank: order matters, especially at k=5 (44 vs 46-47). |
 | 8 | `docs/08_hyde_fusion.md` | Does max disagreement help fusion? Not automatically. A 4-way fusion saturates the structural ceiling exactly (54/57 at k=20); a different pairing (Embedding + BM25-HyDE) reaches 48/57 at k=5, the current best. |
 
@@ -109,8 +109,6 @@ mechanically-guaranteed k=20 check for a worked example.
 
 - Full-pipeline (generation + RAG-Triad judging) results for reranking and meta-RRF,
   mirroring `docs/01_bm25_vs_embedding.md`'s BM25 vs. embedding comparison.
-- A k-sweep for HyDE itself (not just its fusions), to check whether its k=5 regression
-  holds, improves, or worsens at wider k.
 - A full mechanism trace and k-sweep for the newly-found RRF(Embedding, BM25-HyDE)
   pairing (48/57 at k=5) — found late, not yet investigated as deeply as the others.
 - Accounting properly for HyDE's non-determinism: every HyDE-involving number in
