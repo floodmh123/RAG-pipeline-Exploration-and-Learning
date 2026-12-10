@@ -5,9 +5,14 @@ for whichever retrieval mode was requested, so all three modes can be
 produced from one entry point instead of three separate scripts.
 
 Usage:
-    uv run python main.py --embedding
-    uv run python main.py --bm25
-    uv run python main.py --rrf
+    uv run python main.py --embedding [--k N]
+    uv run python main.py --bm25 [--k N]
+    uv run python main.py --rrf [--k N]
+
+--k sets how many chunks are returned per question (default 5). Output
+files are suffixed with the k value when it's non-default (e.g.
+bm25_search_results_k10.md), so a k-sweep doesn't overwrite the k=5
+baseline reports.
 """
 
 import argparse
@@ -36,27 +41,29 @@ def main() -> None:
     group.add_argument("--embedding", action="store_true", help="Embedding-only (dense) retrieval")
     group.add_argument("--bm25", action="store_true", help="BM25-only (sparse) retrieval")
     group.add_argument("--rrf", action="store_true", help="Hybrid: BM25 + embedding fused via Reciprocal Rank Fusion")
+    parser.add_argument("--k", type=int, default=5, help="Chunks returned per question (default 5)")
     args = parser.parse_args()
 
     chunks = chunk_pdf(
         PHASE1 / "sample_data/sec_filings/ensg_8k.pdf",
         cache_path=PHASE1 / "data/processed/ensg_chunks.json",
     )
+    suffix = "" if args.k == 5 else f"_k{args.k}"
 
     if args.embedding:
         index = EmbeddingIndex(chunks)
         name = "Embedding-only"
-        output_path = PHASE2 / "eval" / "embedding_search_results.md"
+        output_path = PHASE2 / "eval" / f"embedding_search_results{suffix}.md"
     elif args.bm25:
         index = BM25Index(chunks)
         name = "BM25-only"
-        output_path = PHASE2 / "eval" / "bm25_search_results.md"
+        output_path = PHASE2 / "eval" / f"bm25_search_results{suffix}.md"
     else:
         index = RRFIndex([EmbeddingIndex(chunks), BM25Index(chunks)])
         name = "RRF (BM25 + Embedding)"
-        output_path = PHASE2 / "eval" / "rrf_search_results.md"
+        output_path = PHASE2 / "eval" / f"rrf_search_results{suffix}.md"
 
-    generate_report(index, name, output_path)
+    generate_report(index, name, output_path, k=args.k)
 
 
 if __name__ == "__main__":

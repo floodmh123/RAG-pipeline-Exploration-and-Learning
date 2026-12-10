@@ -142,6 +142,50 @@ question, and one false-premise question) while introducing 4 new regressions on
 questions BM25 alone got right — net negative on this corpus. See
 `eval/rrf_search_results.md` for the full breakdown.
 
+## Does RRF's regression hold at wider k? No — it reverses
+
+The k=5 result above raised an obvious follow-up: was RRF's loss specific to a narrow
+final k, given `candidate_k=20` is 4x wider than that? Ran all three modes
+(`main.py --embedding/--bm25/--rrf --k N`) at k=10, 15, and 20 to check — 9 additional
+trials:
+
+| k | Embedding | BM25 | RRF |
+|---|---|---|---|
+| 5  | 38/57 | 44/57 | 43/57 |
+| 10 | 44/57 | 47/57 | **49/57** |
+| 15 | 47/57 | 48/57 | **51/57** |
+| 20 | 50/57 | 50/57 | **51/57** |
+
+**RRF's disadvantage at k=5 completely reverses by k=10 and stays reversed.** At k=5,
+RRF trailed BM25-alone. At every wider k tested, RRF matches or beats *both* individual
+methods — and its margin over the better individual method actually grows (k=10: +2
+over BM25; k=15: +3 over BM25).
+
+**Why the reversal happens, verified precisely at k=20:** `RRFIndex` can only ever
+promote a chunk into its fused top-k if that chunk was already present in at least one
+underlying method's own `candidate_k=20` pool — RRF has no way to retrieve a chunk
+neither method found at all. At k=20, BM25-alone and embedding-alone each miss 7
+questions, but only **3 of those misses overlap** (the "hard core" neither method finds:
+both trap-style closing-status questions, and the exhibit-counting aggregation question)
+— meaning the *union* of what at least one method gets right covers 54 of 57 questions,
+a real ceiling higher than either method's own 50. RRF reaches 51 of that 54-question
+ceiling: it recovers most, not all, of "whichever method got this one right," since
+fusion math can still push a chunk below the cutoff if the other method's list
+contributes enough unrelated noise.
+
+**The practical lesson:** RRF's value depends on how wide the final k is *relative to*
+how wide the candidate pool is. At k=5 with a candidate_k=20 pool, RRF was fusing a
+4x-wider search than the cutoff it had to return results within, which penalized a
+single strongly-correct signal in favor of weaker cross-method overlap (the mechanism
+documented in the section above). Once k approaches candidate_k, that penalty
+disappears and RRF's real advantage — capturing whichever method happens to be right
+on a given question, since the two methods fail on different, mostly non-overlapping
+questions — dominates instead. This is also a very concrete argument for a cross-encoder
+reranker as the next step (see "Still to come" below): a second-stage reranker over a
+*wide* first-pass candidate pool is exactly the design pattern that would let final k
+stay small (cheap generation context) while still drawing on a wide net upstream,
+without needing RRF's raw rank-sum math to get the combination right.
+
 ## Still to come
 
 - HyDE (Hypothetical Document Embeddings) — building the query-encoding wrapper around
