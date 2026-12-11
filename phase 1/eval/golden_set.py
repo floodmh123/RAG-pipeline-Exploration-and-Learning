@@ -360,7 +360,11 @@ GOLDEN_SET = [
     {
         "question": "How many exhibits are listed in Item 9.01 of this Form 8-K, and what are they?",
         "expected_answer": "3 - Exhibit 99.1 (Press Release), Exhibit 99.2 (Investor Presentation), and Exhibit 104 (Cover Page Interactive Data File).",
-        "source_quotes": ["99.1 Press Release of the Company dated December 9, 2026 (furnished pursuant to Item 7.01). 99.2 Investor Presentation of the Company dated December 9, 2026 (furnished pursuant to Item 7.01). 104 Cover Page Interactive Data File"],
+        "source_quotes": [
+            "99.1 Press Release of the Company dated December 9, 2026 (furnished pursuant to Item 7.01).",
+            "99.2 Investor Presentation of the Company dated December 9, 2026 (furnished pursuant to Item 7.01).",
+            "104 Cover Page Interactive Data File",
+        ],
         "question_type": "aggregation",
     },
     {
